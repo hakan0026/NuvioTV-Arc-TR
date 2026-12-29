@@ -1,0 +1,97 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Arc • Dublaj listem</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f4;color:#142e38;font:16px/1.55 'Segoe UI',sans-serif}
+main{max-width:850px;margin:auto;padding:38px 20px}header{display:flex;align-items:center;justify-content:space-between;color:#285861;font-size:14px;font-weight:600}
+.brand{display:flex;gap:10px;align-items:center;letter-spacing:1.5px}.icon{display:flex;gap:3px;align-items:center;background:#075d58;padding:8px 10px;border-radius:11px;height:38px}.icon b{height:10px;width:3px;border-radius:4px;background:#cdf7e2}.icon b:nth-child(2){height:21px}.icon b:nth-child(3){height:16px}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.13;letter-spacing:-1.25px;margin:28px 0 10px}p{margin:6px 0 17px}
+section,details{padding:22px 26px;background:white;border:1px solid #d6e1e3;border-radius:17px;margin:16px 0}h2,summary{font-size:20px;font-weight:650;margin:0 0 6px}summary{cursor:pointer;margin:0}
+.num{display:inline-block;padding:1px 9px;border-radius:9px;margin-right:9px;background:#d9f3e9;color:#075e50;font-size:16px}
+button,.pick{background:#066760;color:white;font:600 15px 'Segoe UI',sans-serif;border-radius:10px;border:1px solid transparent;padding:12px 16px;cursor:pointer;display:inline-block}button:hover,.pick:hover{filter:brightness(.93)}button:disabled{opacity:.47;cursor:default}.ghost{background:white;color:#075a52;border-color:#77a8a2}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #e19833;outline-offset:3px}
+audio{display:block;width:100%;max-width:530px}label{display:block;margin:12px 0 4px;font-weight:600}input{width:100%;background:#f8fbfc;padding:11px;border:1px solid #98aaaf;font:16px 'Segoe UI',sans-serif;border-radius:9px}
+.help,small{font-size:14px;color:#435d64;display:block;margin:7px 0}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.item{border-top:1px solid #deebea;display:flex;justify-content:space-between;align-items:center;padding:12px 0;gap:10px;overflow-wrap:anywhere}
+#msg{color:#075f56;font-weight:600;margin-top:10px;overflow-wrap:anywhere}#msg.bad,#err{color:#993b24}#list{margin:12px 0 0}
+.hint{background:#e9f7ef;padding:14px;border-radius:10px;margin:12px 0}footer{color:#4c6065;font-size:14px;padding:4px 8px 24px}
+@media(max-width:550px){main{padding:18px 12px}section,details{padding:17px}header{font-size:12px}}
+</style></head>
+<body><main>
+<header><span class="brand"><span class="icon"><b></b><b></b><b></b><b></b></span> ARC &nbsp; / &nbsp; SES</span>Bilgisayarında çalışır</header>
+<h1>Dublaj listem</h1>
+<p>Önce örnek sesi dinle, sonra bu klasördeki listeyi aç. İlk denemede film eklemen gerekmiyor.</p>
+<section><h2><span class="num">1</span>Deneme sesini dinle</h2>
+<p>Oynat düğmesine bas. Beş saniyede beş kısa bip duyacaksın.</p>
+<audio controls preload="metadata" src="deneme.wav"></audio>
+<small id="audioInfo">Bu ses sadece dosyaların doğru yerde olduğunu kontrol etmeye yarar.</small></section>
+<section><h2><span class="num">2</span>Kaynak listesini aç</h2>
+<p><b>Listeyi aç</b> düğmesine basıp aynı klasörden <b>kaynaklar.json</b> dosyasını seç.</p>
+<div class="row"><input hidden id="file" type="file" accept=".json,application/json"><button id="open">Listeyi aç</button><span id="count">Dosya seçilmedi</span></div>
+<div id="msg" role="status" aria-live="polite"></div><div id="list"></div></section>
+<section><h2>İki ad, aynı film</h2>
+<p><b>Son Durak: Kan Bağı</b> ve <b>Final Destination: Bloodlines</b> aynı filmin iki adı. Her ikisinin IMDb numarası <b>tt9619824</b>.</p>
+<div class="row"><button class="ghost" id="demoTR">Türkçe adı dene</button><button class="ghost" id="demoEN">İngilizce adı dene</button><button class="ghost" id="demoNo">İlk filmi dene</button></div>
+<div class="hint" id="demoResult" role="status">Bir düğmeye bas. Bu örnek sadece ad eşleşmesini gösterir, listeye kayıt eklemez.</div></section>
+<details id="add"><summary><span class="num">3</span>Film ekle veya ses bağlantısını değiştir</summary>
+<p class="hint">Bu adımı daha sonra yapabilirsin. Yalnızca kullanma ve paylaşma iznin olan doğrudan ses bağlantılarını ekle. GitHub depon herkese açıksa listedeki adresler de açıktır. Şifre veya geçici erişim kodu içeren adres kullanma.</p>
+<form id="form">
+<label for="title">Türkçe film adı</label><input required id="title" maxlength="150" placeholder="Filmin adını yaz">
+<label for="original">Özgün film adı</label><input id="original" maxlength="150" placeholder="Örneğin Final Destination: Bloodlines">
+<label for="year">Yapım yılı</label><input id="year" type="number" min="1888" max="2200" required placeholder="Örneğin 2025">
+<label for="imdb">IMDb numarası</label><input required id="imdb" placeholder="tt ile başlayan numara" maxlength="140">
+<small>IMDb film sayfasının adresini de yapıştırabilirsin. Uygulama bu numarayla filmi tanır.</small>
+<label for="url">Türkçe ses dosyasının HTTPS adresi</label><input required id="url" type="url" placeholder="https://…/ses.m4a" maxlength="2048">
+<small>Film sayfası yerine doğrudan ses dosyasının adresini yaz. Aynı IMDb numarası için tek kayıt tutulur.</small>
+<p id="err" role="alert"></p><button type="submit" id="save" disabled>Listeye ekle</button></form>
+</details>
+<details id="out"><summary><span class="num">4</span>Güncel listeyi kaydet</summary>
+<p>İndirilen dosyayı <b>dublaj</b> klasöründeki <b>kaynaklar.json</b> dosyasının yerine koy. Windows dosya adına (1) eklerse eski dosyanı yedekleyip yenisinin adını düzelt.</p>
+<button class="ghost" id="export" disabled>Güncel listeyi indir</button>
+<p class="help">GitHub Desktop’ta değişen dosyayı kontrol et. Commit ve Push origin ile GitHub’a gönder. Bu sayfa kendiliğinden yükleme yapmaz.</p>
+</details>
+<footer>Bu alıştırma film listesini düzenler. Veriler bilgisayarında kalır. Her filmi aynı sürümdeki Türkçe sesiyle eşleştirmek gerekir.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let records=null,dirty=false;
+function norm(a){return a.toLowerCase().replaceAll("ı","i").normalize("NFD").replace(/\p{M}+/gu,"").replace(/[^\p{L}\p{N}]+/gu," ").trim()}
+function demo(title,year){
+const found=year===2025&&["Son Durak: Kan Bağı","Final Destination: Bloodlines"].some(x=>norm(x)===norm(title));
+$("demoResult").textContent=title+" ("+year+") · "+(found?"Aynı film bulundu · tt9619824":"Farklı film · tt0195714. Kan Bağı için bu ses seçilmez.")}
+$("demoTR").onclick=()=>demo("Son Durak Kan Bağı",2025);
+$("demoEN").onclick=()=>demo("Final Destination Bloodlines",2025);
+$("demoNo").onclick=()=>demo("Final Destination",2000);
+const audio=document.querySelector("audio");
+audio.onerror=()=>{$("audioInfo").textContent="Ses bulunamadı. ZIP dosyasını tümüyle ayıkla ve deneme.wav dosyasını bu sayfanın yanında tut."};
+audio.onended=()=>{$("audioInfo").textContent="Deneme tamamlandı. Şimdi listeyi açabilirsin."};
+function idOf(x){const m=String(x).trim().match(/^(?:https:\/\/(?:www\.|m\.)?imdb\.com\/title\/)?(tt\d{7,12})(?:\/.*)?$/i);if(!m)throw Error("IMDb numarası tt ve 7–12 rakamdan oluşmalı.");return m[1].toLowerCase()}
+function valid(x){
+const ad=String(x.ad||"").trim(),imdb=idOf(x.imdb);
+if(!ad||ad.length>150)throw Error("Film adını kontrol et.");
+let u;try{u=new URL(x.ses)}catch(e){throw Error("Ses adresi geçersiz.")}
+if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||!u.hostname||u.href.length>2048||!u.pathname.match(/\.(mp3|m4a|aac|flac|ogg|opus|wav|m3u8)$/i))throw Error("Doğrudan ve herkese açık bir HTTPS ses adresi gir. Bağlantıda şifre, soru işareti veya erişim kodu bulunmamalı.");
+const orijinal=String(x.orijinal||"").trim(),yil=Number(x.yil);
+if(!Number.isInteger(yil)||yil<1888||yil>2200)throw Error("Yapım yılını dört rakamla yaz.");
+return {ad,orijinal,yil,imdb,ses:u.href}
+}
+function say(txt,bad=false){$("msg").textContent=txt;$("msg").className=bad?"bad":""}
+function draw(){
+$("count").textContent=records.length+" film · 1 deneme sesi";
+$("save").disabled=false;$("export").disabled=false;$("list").replaceChildren();
+records.forEach((x,i)=>{const row=document.createElement("div"),b=document.createElement("button"),s=document.createElement("div");s.textContent=x.ad+" ("+x.yil+") · "+x.imdb+" · "+new URL(x.ses).hostname;b.textContent="Sil";b.className="ghost";b.onclick=()=>{if(confirm(x.ad+" listeden silinsin mi?")){records.splice(i,1);dirty=true;draw();say("Kayıt silindi. 4. adımdan güncel listeyi indir.")}};row.className="item";row.append(s,b);$("list").append(row)})}
+$("open").onclick=()=>{if(!dirty||confirm("İndirmediğin değişiklikler kaybolacak. Devam edilsin mi?")){$("file").value="";$("file").click()}};
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{
+if(f.size>262144)throw Error("Liste en fazla 256 KB olabilir.");
+const data=JSON.parse((await f.text()).replace(/^\uFEFF/,""));if(data.surum!==1||data.deneme!=="deneme.wav"||!Array.isArray(data.filmler))throw Error("Bu örnekteki kaynaklar.json dosyasını seç.");
+const rows=data.filmler.map(valid);if(new Set(rows.map(x=>x.imdb)).size!==rows.length)throw Error("Aynı IMDb numarası iki kez girilmiş.");
+records=rows;dirty=false;draw();say(rows.length?"Liste açıldı.":"Liste açıldı. İlk deneme tamamlandı. Film listesi şimdilik boş.")}catch(e){say("Liste açılamadı. "+e.message,true)}};
+$("form").onsubmit=e=>{e.preventDefault();if(!records)return;try{
+const x=valid({ad:$("title").value,orijinal:$("original").value,yil:$("year").value,imdb:$("imdb").value,ses:$("url").value}),i=records.findIndex(y=>y.imdb===x.imdb);
+if(i>=0&&!confirm("Bu filmin kaydı değiştirilsin mi?"))return;
+const next=records.slice();next[i<0?next.length:i]=x;if(new Blob([serialize(next)]).size>262144)throw Error("Liste boyutu 256 KB sınırını aşıyor.");
+records=next;dirty=true;draw();$("form").reset();$("err").textContent="";$("out").open=true;say("Kayıt hazır. 4. adımdan güncel listeyi indir.")}catch(e){$("err").textContent=e.message}};
+function serialize(rows){return JSON.stringify({surum:1,deneme:"deneme.wav",filmler:rows},null,2)+"\n"}
+$("export").onclick=()=>{if(!records)return;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([serialize(records)],{type:"application/json"}));a.download="kaynaklar.json";a.click();dirty=false;setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=""}};
+</script></body></html>
