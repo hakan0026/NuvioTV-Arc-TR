@@ -1,0 +1,660 @@
+name: Dublaj Ses Testi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dublaj-ses-testi.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dublaj-ses-testi-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  telefon:
+    name: Dublaj Ses Testi ARM64
+    runs-on: ubuntu-latest
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Prepare local properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+          LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+          if [ -n "$LOCAL_DEV_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_DEV_PROPERTIES_BASE64" | base64 --decode > local.dev.properties
+          else
+            touch local.dev.properties
+          fi
+
+      - name: Telefon için dokunma desteği ve ekran kumandası ekle
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          # Changes stay in the temporary checkout on the runner.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def change(path, old, new):
+              src = path.read_text(encoding="utf-8")
+              if src.count(old) != 1:
+                  raise SystemExit(f"::error::Telefon testi için beklenen satır bulunamadı: {path} / {old}")
+              path.write_text(src.replace(old, new), encoding="utf-8")
+
+          gradle = Path("app/build.gradle.kts")
+          if 'gradleProperty("nuvioAppIdSuffix")' not in gradle.read_text():
+              raise SystemExit("::error::Bu sürüm ayrı telefon paket adını desteklemiyor.")
+          change(gradle, 'include("armeabi-v7a", "arm64-v8a")', 'include("arm64-v8a")')
+          change(Path("app/src/debug/res/values/strings.xml"),
+                 'name="app_name">Nuvio Arc Debug<', 'name="app_name">Nuvio Arc Debug</string>\n    <string name="phone_test_title" translatable="false">Arc Ses Testi<')
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text(encoding="utf-8")
+          label = 'android:label="@string/app_name"'
+          if label not in xml:
+              raise SystemExit("::error::Uygulama adı bulunamadı.")
+          manifest.write_text(xml.replace(label, 'android:label="@string/phone_test_title"'), encoding="utf-8")
+          src = Path("app/src/main/java/com/nuvio/tv")
+          # Only this temporary checkout includes touch input on Arc's shared controls.
+          control = src / "ui/light/LightControl.kt"
+          anchor = "import androidx.compose.ui.input.key.onKeyEvent"
+          change(control, anchor, anchor + '''
+          import androidx.compose.foundation.gestures.detectTapGestures
+          import androidx.compose.ui.input.pointer.pointerInput''')
+          anchor = "    val ok = remember { OkPress() }"
+          change(control, anchor, anchor + '''
+              val phoneTap by rememberUpdatedState(onClick)
+              val phoneLongTap by rememberUpdatedState(onLongClick)
+              val phoneCanHold = onLongClick != null''')
+          anchor = "                    .onKeyEvent { event ->"
+          change(control, anchor, '''
+                              .pointerInput(phoneCanHold) {
+                                  val holdAction: ((Offset) -> Unit)? = if (phoneCanHold) {
+                                      { _: Offset -> phoneLongTap?.invoke() }
+                                  } else null
+                                  detectTapGestures(
+                                      onTap = { phoneTap() },
+                                      onLongPress = holdAction
+                                  )
+                              }
+                              .onKeyEvent { event ->'''.lstrip("\n"))
+          hook = '        if (handOverToOpenScreen(savedInstanceState)) return'
+          change(src / "MainActivity.kt", hook, hook + '''
+                  requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                  window?.decorView?.post {
+                      if (!isFinishing && !isDestroyed) PhoneTestPad.install(this)
+                  }''')
+          if (src / "PhoneTestPad.kt").exists():
+              raise SystemExit("::error::PhoneTestPad.kt zaten var. Bu dosyanın üzerine yazılmadı.")
+          player = src / "ui/screens/player"
+          def inject(name, anchor, addition):
+              change(player / (name + ".kt"), anchor, anchor + addition)
+          if (player / "ArcDubLab.kt").exists():
+              raise SystemExit("::error::ArcDubLab.kt zaten var")
+          inject("PlayerRuntimeController", "    internal val context: Context = context.withAppLocale()", """
+              internal val arcDubLab by lazy { ArcDubLab(this) }""")
+          inject("PlayerScreen", "            AudioSelectionOverlay(", """
+                          labController = viewModel.controller,""")
+          inject("AudioSelectionOverlay", "internal fun AudioSelectionOverlay(", """
+              labController: PlayerRuntimeController,""")
+          inject("AudioSelectionOverlay", "        var editorOpen by remember { mutableStateOf(false) }", """
+                  var dubOpen by remember(visible) { mutableStateOf(false) }""")
+          change(player / "AudioSelectionOverlay.kt", "        LaunchedEffect(editorOpen) {", """        LaunchedEffect(editorOpen, dubOpen) {
+                      if (dubOpen) return@LaunchedEffect""")
+          change(player / "AudioSelectionOverlay.kt", """            PanelEyebrow(text = stringResource(R.string.audio_dialog_title))""", """            PanelEyebrow(text = stringResource(R.string.audio_dialog_title))
+                      if (dubOpen) {
+                          ArcDubActions(labController, { dubOpen = false }, { dubOpen = false; onDismiss() })
+                      } else {
+                      if (!editorOpen) PanelActionRow("Dublaj testi", { dubOpen = true })""")
+          change(player / "AudioSelectionOverlay.kt", """                    onTrackSelected = onTrackSelected
+                          )
+                      }""", """                    onTrackSelected = onTrackSelected
+                          )
+                      }
+                      }""")
+          hooks = [
+              ("Lifecycle", "    val exitTiming = teardownTiming"),
+              ("Initialization", "private fun PlayerRuntimeController.disposeExoPlayerBeforeRebuild(): Boolean {"),
+              ("Streams", "    currentStreamUrl = playbackRequest.url"),
+              ("Mpv", "internal fun PlayerRuntimeController.pauseForLifecycle() {"),
+              ("Mpv", "    mpvMediaLoadPrepared = true"),
+              ("PlaybackEvents", "        is PlayerEvent.OnSelectAudioTrack -> {")
+          ]
+          for name, anchor in hooks:
+              level = 12 if name == "PlaybackEvents" else 4
+              inject("PlayerRuntimeController" + name, anchor, "\n" + " " * level + "arcDubLab.stop()")
+          # Test a positive result with a quiet mono pulse once a second, entirely offline.
+          import math, struct, wave
+          asset = Path("app/src/main/assets/arc_dub_test.wav")
+          asset.parent.mkdir(parents=True, exist_ok=True)
+          if asset.exists():
+              raise SystemExit("::error::Ses testi dosyası zaten var")
+          with wave.open(str(asset), "wb") as wav:
+              wav.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+              for n in range(5):
+                  pulse = [int(2600 * math.sin(2*math.pi*520*t/16000) * math.sin(math.pi*t/3200)**2)
+                           if t < 3200 else 0 for t in range(16000)]
+                  wav.writeframes(struct.pack("<16000h", *pulse))
+
+          unit = Path("app/src/test/java/com/nuvio/tv/ui/screens/player/ArcDubWaitTest.kt")
+          unit.parent.mkdir(parents=True, exist_ok=True)
+          if unit.exists():
+              raise SystemExit("::error::Test dosyası zaten var")
+          unit.write_text("""package com.nuvio.tv.ui.screens.player
+          import org.junit.Assert.assertEquals
+          import org.junit.Test
+          class ArcDubWaitTest {
+              @Test fun secondsAndInvalidValues() {
+                  assertEquals(60L, dubWaitSeconds("60", 0L))
+                  assertEquals(82L, dubWaitSeconds(" 82 ", 0L))
+                  assertEquals(60L, dubWaitSeconds(null, 0L))
+                  assertEquals(60L, dubWaitSeconds("invalid", 0L))
+                  assertEquals(1L, dubWaitSeconds("0", 0L))
+              }
+              @Test fun serverDate() {
+                  assertEquals(90L, dubWaitSeconds("Thu, 01 Jan 1970 00:01:30 GMT", 0L))
+              }
+          }
+          """, encoding="utf-8")
+          PY
+          cat > app/src/main/java/com/nuvio/tv/ui/screens/player/ArcDubLab.kt <<'DUBLAB'
+          @file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
+          package com.nuvio.tv.ui.screens.player
+
+          import android.app.AlertDialog
+          import android.net.Uri
+          import android.os.Handler
+          import android.os.Looper
+          import android.os.SystemClock
+          import android.widget.EditText
+          import android.widget.Toast
+          import androidx.compose.foundation.layout.Arrangement
+          import androidx.compose.foundation.layout.heightIn
+          import androidx.compose.foundation.lazy.LazyColumn
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.remember
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.focus.FocusRequester
+          import androidx.compose.ui.platform.LocalContext
+          import androidx.compose.ui.unit.dp
+          import androidx.media3.common.C
+          import androidx.media3.common.MediaItem
+          import androidx.media3.common.PlaybackException
+          import androidx.media3.common.Player
+          import androidx.media3.datasource.DataSource
+          import androidx.media3.datasource.DataSpec
+          import androidx.media3.datasource.DefaultDataSource
+          import androidx.media3.datasource.HttpDataSource
+          import androidx.media3.datasource.TransferListener
+          import androidx.media3.exoplayer.ExoPlayer
+          import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+          import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+          import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+          import com.nuvio.tv.ui.components.PanelActionRow
+          import kotlin.math.abs
+
+          // One optional sound player per playback controller. Only main.volume may be changed.
+          internal class ArcDubLab(private val owner: PlayerRuntimeController) {
+              private val handler = Handler(Looper.getMainLooper())
+              private var main: ExoPlayer? = null
+              private var sound: ExoPlayer? = null
+              private var stream = ""
+              private var savedVolume = 1f
+              private var switched = false
+              private var pendingSince = 0L
+              private var lastSeek = 0L
+              private var offset = 0L
+              private var simulation = false
+              private var tone = false
+              private var started = false
+              private var alignOnResume = false
+              private var blockedUntil = 0L
+              private var testBlockedUntil = 0L
+              private val timer = object : Runnable {
+                  override fun run() {
+                      val active = sound ?: return
+                      try { follow() } catch (_: Exception) { stop("Ses izleme durdu") }
+                      if (sound === active) handler.postDelayed(this, 200)
+                  }
+              }
+
+              private fun note(message: String) {
+                  Toast.makeText(owner.context, message, Toast.LENGTH_LONG).show()
+              }
+
+              fun changeOffset(step: Long) {
+                  if (tone || sound == null) return note("Önce bir harici ses başlat")
+                  offset = (offset + step).coerceIn(-15000L, 15000L)
+                  lastSeek = 0L
+                  try { follow(true) } catch (_: Exception) { stop("Ses ayarı uygulanamadı"); return }
+                  note("Harici ses gecikmesi ${offset} ms")
+              }
+
+              fun stop(message: String? = null) {
+                  handler.removeCallbacks(timer)
+                  val old = sound
+                  sound = null
+                  runCatching { old?.volume = 0f }
+                  restore()
+                  main = null
+                  stream = ""
+                  runCatching { old?.release() }
+                  if (message != null) note(message)
+              }
+
+              private fun restore() {
+                  if (!switched) return
+                  switched = false
+                  runCatching { main?.volume = savedVolume }
+              }
+
+              private fun failed(error: PlaybackException) {
+                  val response = error.findInvalidResponseCodeException()
+                  val prefix = if (simulation) "Test" else "Harici ses"
+                  val code = response?.responseCode
+                  val msg = when (code) {
+                      403 -> "HTTP 403 · Ses isteği reddedildi"
+                      429 -> {
+                          val retry = response?.headerFields?.entries?.firstOrNull {
+                              it.key.equals("Retry-After", ignoreCase = true)
+                          }?.value?.firstOrNull()
+                          val wait = dubWaitSeconds(retry, System.currentTimeMillis())
+                          val end = SystemClock.elapsedRealtime() + wait * 1000L
+                          if (simulation) testBlockedUntil = end else blockedUntil = end
+                          "HTTP 429 · Ses için ${wait} sn bekle"
+                      }
+                      null -> "Ses açılamadı (${error.errorCode})"
+                      else -> "Ses açılamadı (HTTP ${code})"
+                  }
+                  stop("$prefix · $msg")
+              }
+
+              fun start(uri: Uri, test: Int = 0) {
+                  val movie = owner._exoPlayer ?: return note("Önce ExoPlayer ile bir film aç")
+                  if (owner.isInBackground || owner.isReleasingPlayer || movie.playbackState != Player.STATE_READY)
+                      return note("Film hazır olduğunda tekrar dene")
+                  if (test !in listOf(403, 429) && (movie.isCurrentMediaItemLive || movie.isTunnelingEnabled))
+                      return note("Test için canlı olmayan bir video kullan ve tünellemeyi kapat")
+                  val web = uri.scheme == "https"
+                  if (test == 0 && (!web || uri.host.isNullOrBlank() || uri.userInfo != null))
+                      return note("Doğrudan HTTPS ses bağlantısı gerekli")
+                  val until = if (test == 429) testBlockedUntil else if (web) blockedUntil else 0L
+                  val left = until - SystemClock.elapsedRealtime()
+                  if (left > 0) return note("Ses isteği için ${(left + 999) / 1000} sn bekle")
+                  stop()
+                  main = movie
+                  stream = owner.currentStreamUrl
+                  offset = 0L
+                  started = false
+                  alignOnResume = false
+                  simulation = test == 403 || test == 429
+                  tone = test == 1
+                  pendingSince = SystemClock.elapsedRealtime()
+                  lastSeek = pendingSince
+                  try {
+                      val factory: DataSource.Factory = if (simulation) {
+                          DataSource.Factory { DubTestError(test) }
+                      } else DefaultDataSource.Factory(owner.context)
+                      val media = DefaultMediaSourceFactory(factory)
+                          .setLoadErrorHandlingPolicy(DubNoRetry())
+                      val p = ExoPlayer.Builder(owner.context.applicationContext)
+                          .setMediaSourceFactory(media).build()
+                      sound = p
+                      p.volume = 0f
+                      p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                          .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                          .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                          .setPreferredAudioLanguage("tr").build()
+                      p.addListener(object : Player.Listener {
+                          override fun onPlayerError(error: PlaybackException) {
+                              if (sound === p) failed(error)
+                          }
+                          override fun onPlaybackStateChanged(playbackState: Int) {
+                              if (sound !== p) return
+                              if (playbackState == Player.STATE_ENDED) stop("Harici ses bitti")
+                              else if (playbackState == Player.STATE_BUFFERING) {
+                                  p.volume = 0f
+                                  restore()
+                              }
+                          }
+                      })
+                      p.setMediaItem(MediaItem.fromUri(uri), if (tone) 0L else movie.currentPosition.coerceAtLeast(0L))
+                      p.prepare()
+                      if (sound === p) handler.post(timer)
+                  } catch (_: Exception) { stop("Harici ses başlatılamadı") }
+              }
+
+              private fun follow(force: Boolean = false) {
+                  val movie = main ?: return
+                  val p = sound ?: return
+                  if (owner._exoPlayer !== movie || owner.currentStreamUrl != stream ||
+                      owner.isReleasingPlayer || owner.isInBackground ||
+                      movie.playbackState == Player.STATE_ENDED || movie.playbackState == Player.STATE_IDLE) {
+                      stop()
+                      return
+                  }
+                  val now = SystemClock.elapsedRealtime()
+                  val desired = if (tone) p.currentPosition else movie.currentPosition - offset
+                  if (movie.playbackParameters != p.playbackParameters) p.playbackParameters = movie.playbackParameters
+                  if (p.playbackState != Player.STATE_READY) {
+                      if (pendingSince == 0L) pendingSince = now
+                      if (now - pendingSince > 12000L) { stop("Harici ses zaman aşımı"); return }
+                      if (p.playWhenReady) p.pause()
+                      p.volume = 0f
+                      restore()
+                      return
+                  }
+                  if (p.currentTracks.groups.none { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }) {
+                      stop("Desteklenen bir ses izi bulunamadı")
+                      return
+                  }
+                  if (p.duration != C.TIME_UNSET && desired >= p.duration) { stop("Harici ses bitti"); return }
+                  if (desired < 0L || !movie.isPlaying) {
+                      if (p.playWhenReady) p.pause()
+                      p.volume = 0f
+                      restore()
+                      if (force || desired < 0L) alignOnResume = true
+                      pendingSince = 0L
+                      return
+                  }
+                  val drift = abs(p.currentPosition - desired)
+                  if (force || alignOnResume || drift > 350L) {
+                      p.volume = 0f
+                      restore()
+                      if (pendingSince == 0L) pendingSince = now
+                      if (now - pendingSince > 12000L) { stop("Harici ses eşleşmedi"); return }
+                      if (p.playWhenReady) p.pause()
+                      if (force || alignOnResume || now - lastSeek >= 1400L) {
+                          alignOnResume = false
+                          if (!p.isCurrentMediaItemSeekable) { stop("Bu ses kaydırılamıyor"); return }
+                          lastSeek = now
+                          p.seekTo(desired)
+                      }
+                      return
+                  }
+                  if (!p.playWhenReady) p.play()
+                  if (!p.isPlaying || sound !== p) {
+                      if (sound === p) p.volume = 0f
+                      restore()
+                      if (pendingSince == 0L) pendingSince = now
+                      if (now - pendingSince > 12000L) stop("Ses başlatılamadı")
+                      return
+                  }
+                  pendingSince = 0L
+                  if (!switched) {
+                      savedVolume = movie.volume
+                      switched = true
+                      movie.volume = 0f
+                      p.volume = savedVolume
+                      if (!started) note("Harici ses devrede")
+                      started = true
+                  }
+              }
+          }
+
+          private class DubNoRetry : DefaultLoadErrorHandlingPolicy(0) {
+              override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo) = C.TIME_UNSET
+              override fun getFallbackSelectionFor(
+                  fallbackOptions: LoadErrorHandlingPolicy.FallbackOptions,
+                  loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo
+              ): LoadErrorHandlingPolicy.FallbackSelection? = null
+          }
+
+          // A local DataSource takes the same error path as a rejected remote audio request.
+          private class DubTestError(private val status: Int) : DataSource {
+              override fun addTransferListener(transferListener: TransferListener) = Unit
+              override fun getUri(): Uri? = null
+              override fun close() = Unit
+              override fun read(buffer: ByteArray, offset: Int, length: Int) = C.RESULT_END_OF_INPUT
+              override fun open(dataSpec: DataSpec): Long {
+                  val headers = if (status == 429) mapOf("Retry-After" to listOf("60")) else emptyMap()
+                  throw HttpDataSource.InvalidResponseCodeException(status, "Test", null, headers, dataSpec, ByteArray(0))
+              }
+          }
+
+          internal fun dubWaitSeconds(raw: String?, nowMs: Long): Long {
+              val header = raw?.trim() ?: return 60L
+              val seconds = header.toLongOrNull() ?: runCatching {
+                  val fmt = java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", java.util.Locale.US)
+                  val date = fmt.parse(header) ?: return@runCatching 60L
+                  ((date.time - nowMs + 999L) / 1000L).coerceAtLeast(1L)
+              }.getOrDefault(60L)
+              return if (seconds < 0L) 60L else seconds.coerceIn(1L, 9000000000000L)
+          }
+
+          @Composable
+          internal fun ArcDubActions(controller: PlayerRuntimeController, back: () -> Unit, close: () -> Unit) {
+              val ctx = LocalContext.current
+              val lab = controller.arcDubLab
+              val focus = remember { FocusRequester() }
+              LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+              LazyColumn(modifier = Modifier.heightIn(max = 410.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  item { PanelActionRow("Ses listesine dön", back, focusRequester = focus) }
+                  item { PanelActionRow("Deneme sesi · 5 saniye", {
+                      close()
+                      lab.start(Uri.parse("asset:///arc_dub_test.wav"), 1)
+                  }) }
+                  item { PanelActionRow("Test 403", {
+                      close()
+                      lab.start(Uri.parse("dubtest:///403.mp3"), 403)
+                  }) }
+                  item { PanelActionRow("Test 429", {
+                      close()
+                      lab.start(Uri.parse("dubtest:///429.mp3"), 429)
+                  }) }
+                  item { PanelActionRow("HTTPS ses bağlantısı", {
+                      val input = EditText(ctx).apply {
+                          hint = "https://…/ses.m4a"
+                          inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                          setSingleLine(true)
+                      }
+                      AlertDialog.Builder(ctx).setTitle("Kullanma iznin olan ses dosyası")
+                          .setView(input)
+                          .setPositiveButton("Ekle") { _, _ ->
+                              close()
+                              lab.start(Uri.parse(input.text.toString().trim()))
+                          }.setNegativeButton("Vazgeç", null).show()
+                  }) }
+                  item { PanelActionRow("Orijinal sese dön", { lab.stop(); close() }) }
+                  item { PanelActionRow("Sesi 250 ms geciktir", { lab.changeOffset(250L) }) }
+                  item { PanelActionRow("Sesi 250 ms öne al", { lab.changeOffset(-250L) }) }
+              }
+          }
+          DUBLAB
+          cat > app/src/main/java/com/nuvio/tv/PhoneTestPad.kt <<'KOTLIN'
+          package com.nuvio.tv
+
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.graphics.drawable.StateListDrawable
+          import android.os.SystemClock
+          import android.view.Gravity
+          import android.view.InputDevice
+          import android.view.KeyCharacterMap
+          import android.view.KeyEvent
+          import android.view.View
+          import android.widget.FrameLayout
+          import android.widget.TextView
+          import kotlin.math.roundToInt
+
+          internal object PhoneTestPad {
+              fun install(screen: MainActivity) {
+                  val host = screen.window?.decorView as? FrameLayout ?: return
+                  fun dp(n: Int) = (n * screen.resources.displayMetrics.density).roundToInt()
+                  val pad = FrameLayout(screen)
+                  pad.elevation = dp(18).toFloat()
+                  pad.isFocusable = false
+                  pad.layoutDirection = View.LAYOUT_DIRECTION_LTR
+                  val size = dp(48)
+                  val step = size + dp(4)
+                  val full = size + 2 * step
+                  val pos = FrameLayout.LayoutParams(full, full, Gravity.BOTTOM or Gravity.RIGHT)
+                  pos.setMargins(dp(22), 0, dp(22), dp(12))
+                  var right = true
+                  var expanded = true
+
+                  fun press(code: Int) {
+                      if (!host.hasWindowFocus()) return
+                      val target = host.findFocus()
+                      if (target != null && target.isInTouchMode) target.requestFocusFromTouch()
+                      val t = SystemClock.uptimeMillis()
+                      val down = KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0,
+                          KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_DPAD)
+                      screen.dispatchKeyEvent(down)
+                      screen.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+                  }
+
+                  fun shape(color: String) = GradientDrawable().apply {
+                      cornerRadius = dp(15).toFloat()
+                      setColor(Color.parseColor(color))
+                      setStroke(dp(1), Color.parseColor("#55FFFFFF"))
+                  }
+
+                  fun button(col: Int, row: Int, title: String, desc: String, action: () -> Unit): TextView {
+                      val key = TextView(screen).apply {
+                          text = title
+                          contentDescription = desc
+                          gravity = Gravity.CENTER
+                          textSize = if (title == "OK") 16f else 21f
+                          setTextColor(Color.WHITE)
+                          background = StateListDrawable().apply {
+                              addState(intArrayOf(android.R.attr.state_pressed), shape("#FF3879DB"))
+                              addState(intArrayOf(), shape(if (title == "OK") "#F409736C" else "#DF122033"))
+                          }
+                          setOnClickListener { action() }
+                          isFocusableInTouchMode = false
+                          isFocusable = false
+                      }
+                      val cell = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT)
+                      cell.leftMargin = col * step
+                      cell.topMargin = row * step
+                      pad.addView(key, cell)
+                      return key
+                  }
+
+                  button(0, 0, "⇄", "Kumandayı taşı") {
+                      right = !right
+                      pos.gravity = Gravity.BOTTOM or (if (right) Gravity.RIGHT else Gravity.LEFT)
+                      pad.layoutParams = pos
+                  }
+                  button(1, 0, "▲", "Yukarı") { press(KeyEvent.KEYCODE_DPAD_UP) }
+                  button(2, 0, "☰", "Menü") { press(KeyEvent.KEYCODE_MENU) }
+                  button(0, 1, "◀", "Sol") { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+                  button(1, 1, "OK", "Seç") { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+                  button(2, 1, "▶", "Sağ") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+                  button(0, 2, "↶", "Geri") { screen.onBackPressedDispatcher.onBackPressed() }
+                  button(1, 2, "▼", "Aşağı") { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+                  lateinit var toggle: TextView
+                  toggle = button(2, 2, "−", "Kumandayı küçült") {
+                      expanded = !expanded
+                      for (i in 0 until pad.childCount) {
+                          val v = pad.getChildAt(i)
+                          if (v !== toggle) v.visibility = if (expanded) View.VISIBLE else View.GONE
+                      }
+                      val cell = toggle.layoutParams as FrameLayout.LayoutParams
+                      cell.topMargin = if (expanded) 2 * step else 0
+                      cell.leftMargin = cell.topMargin
+                      toggle.layoutParams = cell
+                      toggle.text = if (expanded) "−" else "+"
+                      toggle.contentDescription = if (expanded) "Kumandayı küçült" else "Kumandayı aç"
+                      pos.width = if (expanded) full else size
+                      pos.height = pos.width
+                      pad.layoutParams = pos
+                  }
+                  host.addView(pad, pos)
+                  toggle.performClick() // Start small so the pad does not cover the sign-in actions.
+              }
+          }
+          KOTLIN
+
+      - name: Verify Usenet Android sidecars
+        run: |
+          python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      # Run memory-intensive prerequisites before starting a fresh packaging JVM.
+      - name: Prepare DEX and run Android lint
+        run: |
+          ./gradlew -PnuvioAppIdSuffix=.sestesti --no-daemon --max-workers=2 :app:testFullDebugUnitTest --tests '*ArcDubWaitTest' --stacktrace
+          ./gradlew -PnuvioAppIdSuffix=.sestesti --no-daemon --max-workers=2 \
+            :app:mergeDexFullDebug :app:lintVitalFullDebug --stacktrace
+
+      - name: Build fullDebug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+            limit=$(cat /sys/fs/cgroup/memory.max)
+            if [[ "$limit" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (limit - $(cat /sys/fs/cgroup/memory.current)) / 1048576 ))
+              if (( remaining < available )); then
+                available=$remaining
+              fi
+            fi
+          fi
+
+          # Leave room for native allocations, other processes and the OS.
+          heap=6144
+          if (( available >= 13312 )); then
+            heap=10240
+          elif (( available >= 11264 )); then
+            heap=8192
+          elif (( available < 8192 )); then
+            echo "::warning::Limited available memory. Using a single Gradle worker."
+          fi
+
+          echo "Available memory = ${available} MiB, Gradle heap limit = ${heap} MiB"
+          ./gradlew -PnuvioAppIdSuffix=.sestesti --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx${heap}m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:assembleFullDebug --stacktrace
+
+
+      - name: Telefon APK dosyasını kontrol et
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/full/debug/app-full-arm64-v8a-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          buildtools=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$buildtools" dump badging "$apk" > "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "package: name='com.nuvio.tv.test.sestesti'" "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "launchable-activity:" "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/telefon-badging.txt"
+          cp "$apk" Arc-Ses-Testi.apk
+
+      - name: Telefon APK dosyasını yükle
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-Ses-Testi
+          path: Arc-Ses-Testi.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
