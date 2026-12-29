@@ -1,0 +1,283 @@
+name: Telefon Dokunmatik
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/telefon-dokunmatik.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telefon-dokunmatik-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  telefon:
+    name: Arc Telefon ARM64
+    runs-on: ubuntu-latest
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Prepare local properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.LOCAL_PROPERTIES_BASE64 }}
+          LOCAL_DEV_PROPERTIES_BASE64: ${{ secrets.LOCAL_DEV_PROPERTIES_BASE64 }}
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+          if [ -n "$LOCAL_DEV_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_DEV_PROPERTIES_BASE64" | base64 --decode > local.dev.properties
+          else
+            touch local.dev.properties
+          fi
+
+      - name: Telefon için dokunma desteği ve ekran kumandası ekle
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          # Changes stay in the temporary checkout on the runner.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def change(path, old, new):
+              src = path.read_text(encoding="utf-8")
+              if src.count(old) != 1:
+                  raise SystemExit(f"::error::Telefon testi için beklenen satır bulunamadı: {path} / {old}")
+              path.write_text(src.replace(old, new), encoding="utf-8")
+
+          gradle = Path("app/build.gradle.kts")
+          if 'gradleProperty("nuvioAppIdSuffix")' not in gradle.read_text():
+              raise SystemExit("::error::Bu sürüm ayrı telefon paket adını desteklemiyor.")
+          change(gradle, 'include("armeabi-v7a", "arm64-v8a")', 'include("arm64-v8a")')
+          change(Path("app/src/debug/res/values/strings.xml"),
+                 'name="app_name">Nuvio Arc Debug<', 'name="app_name">Nuvio Arc Debug</string>\n    <string name="phone_test_title" translatable="false">Arc Dokunmatik<')
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text(encoding="utf-8")
+          label = 'android:label="@string/app_name"'
+          if label not in xml:
+              raise SystemExit("::error::Uygulama adı bulunamadı.")
+          manifest.write_text(xml.replace(label, 'android:label="@string/phone_test_title"'), encoding="utf-8")
+          src = Path("app/src/main/java/com/nuvio/tv")
+          # Only this temporary checkout includes touch input on Arc's shared controls.
+          control = src / "ui/light/LightControl.kt"
+          anchor = "import androidx.compose.ui.input.key.onKeyEvent"
+          change(control, anchor, anchor + '''
+          import androidx.compose.foundation.gestures.detectTapGestures
+          import androidx.compose.ui.input.pointer.pointerInput''')
+          anchor = "    val ok = remember { OkPress() }"
+          change(control, anchor, anchor + '''
+              val phoneTap by rememberUpdatedState(onClick)
+              val phoneLongTap by rememberUpdatedState(onLongClick)
+              val phoneCanHold = onLongClick != null''')
+          anchor = "                    .onKeyEvent { event ->"
+          change(control, anchor, '''
+                              .pointerInput(phoneCanHold) {
+                                  val holdAction: ((Offset) -> Unit)? = if (phoneCanHold) {
+                                      { _: Offset -> phoneLongTap?.invoke() }
+                                  } else null
+                                  detectTapGestures(
+                                      onTap = { phoneTap() },
+                                      onLongPress = holdAction
+                                  )
+                              }
+                              .onKeyEvent { event ->'''.lstrip("\n"))
+          hook = '        if (handOverToOpenScreen(savedInstanceState)) return'
+          change(src / "MainActivity.kt", hook, hook + '''
+                  requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                  window?.decorView?.post {
+                      if (!isFinishing && !isDestroyed) PhoneTestPad.install(this)
+                  }''')
+          if (src / "PhoneTestPad.kt").exists():
+              raise SystemExit("::error::PhoneTestPad.kt zaten var. Bu dosyanın üzerine yazılmadı.")
+          PY
+          cat > app/src/main/java/com/nuvio/tv/PhoneTestPad.kt <<'KOTLIN'
+          package com.nuvio.tv
+
+          import android.graphics.Color
+          import android.graphics.drawable.GradientDrawable
+          import android.graphics.drawable.StateListDrawable
+          import android.os.SystemClock
+          import android.view.Gravity
+          import android.view.InputDevice
+          import android.view.KeyCharacterMap
+          import android.view.KeyEvent
+          import android.view.View
+          import android.widget.FrameLayout
+          import android.widget.TextView
+          import kotlin.math.roundToInt
+
+          internal object PhoneTestPad {
+              fun install(screen: MainActivity) {
+                  val host = screen.window?.decorView as? FrameLayout ?: return
+                  fun dp(n: Int) = (n * screen.resources.displayMetrics.density).roundToInt()
+                  val pad = FrameLayout(screen)
+                  pad.elevation = dp(18).toFloat()
+                  pad.isFocusable = false
+                  pad.layoutDirection = View.LAYOUT_DIRECTION_LTR
+                  val size = dp(48)
+                  val step = size + dp(4)
+                  val full = size + 2 * step
+                  val pos = FrameLayout.LayoutParams(full, full, Gravity.BOTTOM or Gravity.RIGHT)
+                  pos.setMargins(dp(22), 0, dp(22), dp(12))
+                  var right = true
+                  var expanded = true
+
+                  fun press(code: Int) {
+                      if (!host.hasWindowFocus()) return
+                      val target = host.findFocus()
+                      if (target != null && target.isInTouchMode) target.requestFocusFromTouch()
+                      val t = SystemClock.uptimeMillis()
+                      val down = KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, 0,
+                          KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_DPAD)
+                      screen.dispatchKeyEvent(down)
+                      screen.dispatchKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP))
+                  }
+
+                  fun shape(color: String) = GradientDrawable().apply {
+                      cornerRadius = dp(15).toFloat()
+                      setColor(Color.parseColor(color))
+                      setStroke(dp(1), Color.parseColor("#55FFFFFF"))
+                  }
+
+                  fun button(col: Int, row: Int, title: String, desc: String, action: () -> Unit): TextView {
+                      val key = TextView(screen).apply {
+                          text = title
+                          contentDescription = desc
+                          gravity = Gravity.CENTER
+                          textSize = if (title == "OK") 16f else 21f
+                          setTextColor(Color.WHITE)
+                          background = StateListDrawable().apply {
+                              addState(intArrayOf(android.R.attr.state_pressed), shape("#FF3879DB"))
+                              addState(intArrayOf(), shape(if (title == "OK") "#F409736C" else "#DF122033"))
+                          }
+                          setOnClickListener { action() }
+                          isFocusableInTouchMode = false
+                          isFocusable = false
+                      }
+                      val cell = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT)
+                      cell.leftMargin = col * step
+                      cell.topMargin = row * step
+                      pad.addView(key, cell)
+                      return key
+                  }
+
+                  button(0, 0, "⇄", "Kumandayı taşı") {
+                      right = !right
+                      pos.gravity = Gravity.BOTTOM or (if (right) Gravity.RIGHT else Gravity.LEFT)
+                      pad.layoutParams = pos
+                  }
+                  button(1, 0, "▲", "Yukarı") { press(KeyEvent.KEYCODE_DPAD_UP) }
+                  button(2, 0, "☰", "Menü") { press(KeyEvent.KEYCODE_MENU) }
+                  button(0, 1, "◀", "Sol") { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+                  button(1, 1, "OK", "Seç") { press(KeyEvent.KEYCODE_DPAD_CENTER) }
+                  button(2, 1, "▶", "Sağ") { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+                  button(0, 2, "↶", "Geri") { screen.onBackPressedDispatcher.onBackPressed() }
+                  button(1, 2, "▼", "Aşağı") { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+                  lateinit var toggle: TextView
+                  toggle = button(2, 2, "−", "Kumandayı küçült") {
+                      expanded = !expanded
+                      for (i in 0 until pad.childCount) {
+                          val v = pad.getChildAt(i)
+                          if (v !== toggle) v.visibility = if (expanded) View.VISIBLE else View.GONE
+                      }
+                      val cell = toggle.layoutParams as FrameLayout.LayoutParams
+                      cell.topMargin = if (expanded) 2 * step else 0
+                      cell.leftMargin = cell.topMargin
+                      toggle.layoutParams = cell
+                      toggle.text = if (expanded) "−" else "+"
+                      toggle.contentDescription = if (expanded) "Kumandayı küçült" else "Kumandayı aç"
+                      pos.width = if (expanded) full else size
+                      pos.height = pos.width
+                      pad.layoutParams = pos
+                  }
+                  host.addView(pad, pos)
+                  toggle.performClick() // Start small so the pad does not cover the sign-in actions.
+              }
+          }
+          KOTLIN
+
+      - name: Verify Usenet Android sidecars
+        run: |
+          python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      # Run memory-intensive prerequisites before starting a fresh packaging JVM.
+      - name: Prepare DEX and run Android lint
+        run: |
+          ./gradlew -PnuvioAppIdSuffix=.telefon --no-daemon --max-workers=2 \
+            :app:mergeDexFullDebug :app:lintVitalFullDebug --stacktrace
+
+      - name: Build fullDebug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+            limit=$(cat /sys/fs/cgroup/memory.max)
+            if [[ "$limit" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (limit - $(cat /sys/fs/cgroup/memory.current)) / 1048576 ))
+              if (( remaining < available )); then
+                available=$remaining
+              fi
+            fi
+          fi
+
+          # Leave room for native allocations, other processes and the OS.
+          heap=6144
+          if (( available >= 13312 )); then
+            heap=10240
+          elif (( available >= 11264 )); then
+            heap=8192
+          elif (( available < 8192 )); then
+            echo "::warning::Limited available memory. Using a single Gradle worker."
+          fi
+
+          echo "Available memory = ${available} MiB, Gradle heap limit = ${heap} MiB"
+          ./gradlew -PnuvioAppIdSuffix=.telefon --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx${heap}m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:assembleFullDebug --stacktrace
+
+
+      - name: Telefon APK dosyasını kontrol et
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/full/debug/app-full-arm64-v8a-debug.apk
+          test -s "$apk"
+          unzip -tq "$apk"
+          buildtools=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$buildtools" dump badging "$apk" > "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "package: name='com.nuvio.tv.test.telefon'" "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "launchable-activity:" "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/telefon-badging.txt"
+          cp "$apk" Arc-Dokunmatik.apk
+
+      - name: Telefon APK dosyasını yükle
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-Dokunmatik
+          path: Arc-Dokunmatik.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
