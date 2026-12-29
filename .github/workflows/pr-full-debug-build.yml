@@ -1,4 +1,3 @@
-
 name: PR Full Debug Build
 
 on:
@@ -21,10 +20,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -89,16 +90,57 @@ jobs:
             --tests '*PlayerStartupPlaybackPolicyTest' \
             --stacktrace
 
-      - name: Build fullDebug APK
+      # Run memory-intensive prerequisites before starting a fresh packaging JVM.
+      - name: Prepare DEX and run Android lint
         run: |
           ./gradlew --no-daemon --max-workers=2 \
-            :app:assembleFullDebug \
-            --stacktrace
+            :app:mergeDexFullDebug :app:lintVitalFullDebug --stacktrace
 
-      - name: Upload fullDebug APK
+      - name: Build fullDebug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+            limit=$(cat /sys/fs/cgroup/memory.max)
+            if [[ "$limit" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (limit - $(cat /sys/fs/cgroup/memory.current)) / 1048576 ))
+              if (( remaining < available )); then
+                available=$remaining
+              fi
+            fi
+          fi
+
+          # Leave room for native allocations, other processes and the OS.
+          heap=6144
+          if (( available >= 13312 )); then
+            heap=10240
+          elif (( available >= 11264 )); then
+            heap=8192
+          elif (( available < 8192 )); then
+            echo "::warning::Limited available memory. Using a single Gradle worker."
+          fi
+
+          echo "Available memory = ${available} MiB, Gradle heap limit = ${heap} MiB"
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx${heap}m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:assembleFullDebug --stacktrace
+
+      - name: Check both TV APKs
+        run: |
+          cd app/build/outputs/apk/full/debug
+          for abi in armeabi-v7a arm64-v8a; do
+            apk="app-full-${abi}-debug.apk"
+            test -s "$apk" || { echo "::error::Missing APK $apk"; exit 1; }
+            unzip -tq "$apk"
+          done
+
+      - name: Upload fullDebug APKs
         uses: actions/upload-artifact@v7
         with:
-          path: app/build/outputs/apk/full/debug/app-full-universal-debug.apk
-          archive: false
+          name: NuvioTV-Arc-TR-debug
+          path: app/build/outputs/apk/full/debug/*.apk
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
