@@ -1,5 +1,13 @@
 {
   "surum": 1,
   "deneme": "deneme.wav",
-  "filmler": []
+  "filmler": [
+    {
+      "ad": "Ray Gunn",
+      "orijinal": "Ray Gunn",
+      "yil": 2026,
+      "imdb": "tt18270542",
+      "ses": "https://raw.githubusercontent.com/hakan0026/NuvioTV-Arc-TR/main/dublaj/senkron-90.wav"
+    }
+  ]
 }
