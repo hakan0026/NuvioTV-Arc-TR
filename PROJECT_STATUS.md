@@ -49,3 +49,9 @@ Ana dal: değiştirilmedi.
 - Telefon ve TV'de Arc Denetim'i aynı hesap ve aynı profille aç. Telefonda bir deneme kategorisi oluştur ve erişim iznin bulunan bir içerik kaydı ekle. TV'de Listelerim > Eşitle'yi seç. Kategori ve kaydın geldiğini doğrula.
 - Kullanıcıdan beklenen sonuç: TV'de kategori ve kayıt görünüyor mu, eşitleme durumu hangi mesajı gösteriyor?
 - Test sonuçlanmadan diğer görev başlatılmayacak. Başarısız olursa ilgili eşitleme hatası incelenecek.
+
+## APK indirme engeli
+
+- 31 Aralık 2026: başarılı Actions çalıştırmasının (52938894328) çıktı listesi artık boş. APK arşivi 18320390907 için GitHub API 404 döndürüyor.
+- Kaynak kod ve ana dal değişmedi. Öncelikli cihaz testi için APK yeniden erişilebilir olmalı.
+- Yalnızca eksik APK'yı yeniden üretmek amacıyla başarılı derleme işini tekrar çalıştırma onayı bekleniyor; otomatik onay denetimi önceki başarılı işleri tekrar etmeme talimatı nedeniyle çağrıyı reddetti.
