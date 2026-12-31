@@ -83,3 +83,12 @@ Ana dal: değiştirilmedi.
 - Commitler: `473d8cccd5f8ccbdfc8d8f9929bf0bf056735485`, `855a6b59b40f8852f5a90ffda832f3a9ac14055e`. Hafif GitHub Actions denetimi 52951017475 başarıyla tamamlandı. Bu statik denetim bağımsızdır; tek başına yayın işini bloke eden bir bağımlılık değildir. Mevcut derleme kendi test, lint ve APK kontrolleriyle yüklemeyi korur.
 - Önceki Android işi 52947161708 son kontrolde DEX/lint aşamasındaydı; ikinci Android derlemesi başlatılmadı. Ana dal değişmedi.
 - Harici kaynak sağlayıcılarının yayın yetkisi ve oynatma başarısı doğrulanmadığından yeni üçüncü taraf kaynak eklenmedi. Bağımsız ses modülü refaktörü ve ek senkron değişikliği yapılmadı. Sonraki aşama için yetkili test medyası ve mevcut cihaz testi gereklidir.
+
+## Zorunlu APK denetimi — 31 Aralık 2026
+
+- Önceki Android çalıştırması 52947161708 başarıyla tamamlandı. Testler, lint, DEX, APK ve paket kontrolleri geçti. Artifact 18324540296, 272.840.198 bayt, GitHub listesinde mevcut ve süresi dolmamış (7 Ocak 2027, 13:47 Türkiye saati). İndirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52947161708/artifacts/18324540296
+- Hafif CI artık yeniden kullanılabilir bir workflow ve Android işi onun başarılı olmasını `needs: contract` ile zorunlu tutuyor. Mevcut derleme adımları, uygulama kodu, ana dal ve ses senkronu değiştirilmedi.
+- Yerel YAML karşılaştırması mevcut Android işinin yalnızca bağımlılığının değiştiğini doğruladı; 9 statik test geçti. İki yeni test bağımlılığın silinmesini veya koşulsuz geçilmesini yakalıyor. Güncel test dosyası ve workflow GitHub blob SHA'ları yerel dosyalarla aynı.
+- GitHub Actions: genişletilmiş hafif denetim 52952083838 başarılı. Zorunlu denetimli Android çalıştırması 52952016062: contract / contract başarılı, Android işi devam ediyor. Yeni APK henüz doğrulanmadı. Ayrı tam derleme tekrar tetiklenmedi; bu çalıştırma workflow değişikliğiyle otomatik başladı.
+- Yeni commitler: 76d6f0c14a8fa19020b064bd903b98bd146ffa97, 9a9648f66f15d464cb75a50eb09ff143299f23e3, 378a556808e32e4a6a7c3b6e91fee4a3d70a07e8. Bu Android çalıştırması önceki 7 testli sürümü kullanır; 9 testli sürüm bağımsız CI'da başarılı ve gelecekteki Android çalıştırmalarında kullanılacak.
+- Sıradaki iş için cihaz testi bekleniyor; Dolby/DTS ve yeni harici sağlayıcılar eklenmedi. Statik CI kontrolü cihazda gerçek oynatmayı garanti etmez.
