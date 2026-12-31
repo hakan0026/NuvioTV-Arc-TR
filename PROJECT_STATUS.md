@@ -36,3 +36,6 @@ Ana dal: değiştirilmedi.
 - Workflow commit: `e2830e10d8059ce8acb93c83610e8d8043e6efc1`.
 - Yalnızca test dalına gönderildi. Push tetikleyicisi test dalına ayarlandı.
 - Actions sonucu ve APK indirme bağlantısı henüz doğrulanmadı.
+
+- Actions çalıştırması: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328
+- Checkout başarılı, Java kurulumu devam ediyor. APK yolu doğrulanınca güncellenecek.
