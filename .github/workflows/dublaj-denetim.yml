@@ -4742,6 +4742,34 @@ jobs:
           print("Liste eşitleme, 20 aday sınırı, kimlik saklama ve ses koruma kontrolleri uygulandı.")
           TVPATCH
 
+      - name: Senkron ilk ölçüm tekrar aralığı
+        run: |
+          set -euo pipefail
+          python3 - <<'SYNC_LATENCY_PATCH'
+          from pathlib import Path
+          root = Path("app/src/main/java/com/nuvio/tv/ui/screens/player")
+          player = root / "ArcDubLab.kt"
+          schedule = root / "ArcSyncSchedule.java"
+          test = Path("app/src/test/java/com/nuvio/tv/ui/screens/player/ArcDubWaitTest.kt")
+          def change(text, old, new):
+              if text.count(old) != 1:
+                  raise SystemExit("Senkron değişikliği uygulanamadı: " + old[:80])
+              return text.replace(old, new)
+          if schedule.exists():
+              raise SystemExit("ArcSyncSchedule zaten mevcut")
+          code = player.read_text()
+          code = change(code, "    private var nextMeasure = 0L", "    private var nextMeasure = 0L\n    private var fastMeasureRetries = 0")
+          code = change(code, "        nextMeasure = measureStart + 14500L", "        fastMeasureRetries = 0\n        nextMeasure = measureStart + ArcSyncSchedule.INITIAL_MS")
+          code = change(code, "        nextMeasure = now + 9500L", "        nextMeasure = now + ArcSyncSchedule.NORMAL_MS")
+          code = change(code, "            if (fit == null) {\n                if (now - measureStart >= 20000L) {", "            if (fit == null) {\n                val retry = ArcSyncSchedule.retryAfterMiss(detected, fastMeasureRetries,\n                    originalMeter.bins.hasAudio() && other.bins.hasAudio())\n                if (retry == ArcSyncSchedule.EARLY_MS) {\n                    fastMeasureRetries++\n                    nextMeasure = minOf(nextMeasure, SystemClock.elapsedRealtime() + retry)\n                }\n                if (now - measureStart >= 20000L) {")
+          code = change(code, "                    nextMeasure = now + 14500L", "                    nextMeasure = now + ArcSyncSchedule.INITIAL_MS")
+          test_code = test.read_text()
+          test_code = change(test_code, "    @Test fun measureDubDirection() {", "    @Test fun initialSyncRetriesAreBounded() {\n        assertEquals(14500L, ArcSyncSchedule.INITIAL_MS)\n        assertEquals(4000L, ArcSyncSchedule.retryAfterMiss(false, 0, true))\n        assertEquals(4000L, ArcSyncSchedule.retryAfterMiss(false, 1, true))\n        assertEquals(9500L, ArcSyncSchedule.retryAfterMiss(false, 2, true))\n        assertEquals(9500L, ArcSyncSchedule.retryAfterMiss(true, 0, true))\n        assertEquals(9500L, ArcSyncSchedule.retryAfterMiss(false, 0, false))\n    }\n\n    @Test fun measureDubDirection() {")
+          player.write_text(code)
+          test.write_text(test_code)
+          schedule.write_text("package com.nuvio.tv.ui.screens.player;\n\n/** Initial sync retry policy. Does not change the audio matching algorithm. */\npublic final class ArcSyncSchedule {\n    public static final long INITIAL_MS = 14500L;\n    public static final long NORMAL_MS = 9500L;\n    public static final long EARLY_MS = 4000L;\n    private ArcSyncSchedule() {}\n    public static long retryAfterMiss(boolean detected, int earlyRetries, boolean bothHaveAudio) {\n        return !detected && bothHaveAudio && earlyRetries >= 0 && earlyRetries < 2\n                ? EARLY_MS : NORMAL_MS;\n    }\n}\n")
+          SYNC_LATENCY_PATCH
+
       - name: Verify Usenet Android sidecars
         run: |
           python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
