@@ -15,7 +15,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  contract:
+    uses: ./.github/workflows/arc-release-contract.yml
   telefon:
+    needs: contract
     name: Dublaj Denetim Testi ARM TV ve telefon
     runs-on: ubuntu-latest
     env:
