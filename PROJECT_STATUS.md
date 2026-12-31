@@ -115,3 +115,14 @@ Ana dal: değiştirilmedi.
 - Arama raporuna olaylar sırasında geçen toplam süre eklendi. Bu sayaç sürekli çalışan canlı sayaç değildir; yeni durum geldiğinde güncellenir.
 - Yerel: 129 kişisel ses politika kontrolü, 9 yayın sözleşmesi testi ve workflow yapısal karşılaştırması başarılı. Android JUnit testi eklendi. Gerçek oynatma ve hız kazanımı cihazda doğrulanmadı.
 - Commit: 19161f158a7fb1d7abbf262018ee97659d299f4e. Android sonucu henüz doğrulanmadı. Ana dal değişmedi. Yeni dış sağlayıcı eklenmedi veya HTTP 302 onarımına gidilmedi.
+
+## Geliştirme çalışma talimatı — 31 Aralık 2026
+
+- Kullanıcının 17 maddelik ana geliştirme talimatı alındı. Sonraki çalışmalar küçük, bağımsız, geri alınabilir görevler halinde yalnızca ilgili dosyalarda yapılacak. Ana dal, mevcut oynatıcı, hesap/listeler, ayarlar ve telefon/TV uyumluluğu korunacak.
+- Sıra: son başarılı APK ve cihaz sonuçlarını doğrula; içerik kimliği ve Türkçe/orijinal ad/yıl eşleşmesi; eski filmler ve bölüm kimlikleri; yetkili ses kaynaklarında doğrulama ve süre yönetimi; senkron ve önbellek; regresyon; test APK; gerçek cihaz doğrulaması; ancak sonra stabil sürüm kararı. Yalnızca izinli medya kaynaklarıyla çalışılacak; izinler atlanmayacak.
+- Önceki başarılı derleme 52958024605 (commit 25ebdee42b4eda41651d675659f87c970a30b9a5, artifact 18327603229) geri dönüş için derleme ile doğrulanmış referanstır; cihazda stabil olduğu doğrulanmamıştır.
+- Yeni derleme 52964996674 (19161f158a7fb1d7abbf262018ee97659d299f4e) son kontrolde DEX/lint aşamasında, zorunlu ön denetim başarılı. Yeni APK ve kullanıcının yetkili medya ile cihaz geri bildirimi bekleniyor.
+- BigBull/İzlelan için manifest biçimi ve güvenlik/yayın yetkisi değerlendirmesi ertelendi; bu aşamada entegrasyon yok. Dolby/DTS geliştirmesi ertelenmiş durumda. Altyazı değişikliği istenmiyor.
+- Kullanım kotası gözetilecek; gerekli testler atlanmayacak. Model seviyesi varsayılan tercih Medium, daha yüksek düşünme gerektiğinde önce ilerleme kaydedilip kullanıcı bilgilendirilecek. Kalan kota tahmin edilmeyecek.
+- Her önemli aşama sonunda bu dosyada kök neden, ilgili dosyalar, commit, test/derleme sonucu, risk ve tek sonraki görev belirtilecek. Cihazla doğrulanmamış özellikler stabil olarak işaretlenmeyecek.
+- Bu kayıtta kod değiştirilmedi ve yeni derleme tetiklenmedi.
