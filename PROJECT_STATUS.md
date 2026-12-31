@@ -64,3 +64,13 @@ Ana dal: değiştirilmedi.
 - GitHub API üzerinden ZIP indirme işlemi başarıyla doğrulandı.
 - Yeni indirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328/artifacts/18321056917
 - Öncelikli cihaz testi bekliyor. Başka görev başlatılmadı.
+
+## Depo kurulumu ve arama raporu — 31 Aralık 2026
+
+- Kullanıcı, bir depoda HTTP 302 ve tanınmayan manifest biçimi, diğer depolarda içerik bazında sonuç bulunamaması bildirdi.
+- Yeni ve onaylanmamış depo kurulum penceresi artık oynatma sırasında otomatik açılmaz. Önceden etkinleştirilmiş sağlayıcıların ayarları ve açık onay denetimleri korunur. Hesap anahtarlarına erişebilen üçüncü taraf kodun otomatik onayı eklenmedi.
+- İçeriğe özel boş sonuçlar tek satırda özetlenir. Hata ve aktif aday bilgileri korunur. Depolar tek bir içerikte sonuç vermediği için silinmez.
+- Belirli üçüncü taraf yayın kaynaklarına erişim veya yönlendirme onarımı, yeni kaynak ekleme ve her içerik için 3–4 dublaj garantisi bu değişikliğe dahil değildir.
+- Yerel: 4 Java rapor testi ve workflow örnek uygulama denetimi geçti. Diğer workflow adımları değişmedi.
+- Test dalındaki yeni commit: 9a730a0cb41c1236c60c30820d34711a6fbf96a3. Android derlemesi henüz doğrulanmadı. Ana dal korunuyor.
+- Listelerim cihaz testi hâlâ açık. Yeni görev başlatılmayacak.
