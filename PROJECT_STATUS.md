@@ -105,3 +105,13 @@ Ana dal: değiştirilmedi.
 - Senkronun ilk ölçümü 14,5 saniye olarak korundu. İlk ölçüm sonuçsuzsa, iki ses ölçerde veri varsa ve henüz eşleşme bulunmadıysa en çok iki 4 saniyelik erken tekrar eklendi; sonrasında eski 9,5 saniyelik aralık korunur. Eşleşme algoritması, dil doğrulama, sağlayıcı taraması, oynatma ve kayıtlı gecikme politikası değiştirilmedi.
 - Yerel: 25 zamanlama kontrolü, altı sentetik ses eşleşme örneği ve 9 yayın sözleşmesi testi başarılı. Altı sentetik örneğin dördünde 24 s yerine 18,5 s kontrolünde eşleşme bulundu; ikisinde 14,5 s değişmedi. Test yaklaşık örnekleme süresidir, cihaz ölçümü değildir. Önceki workflow adımlarının yapısal eşitliği doğrulandı. Android JUnit testi eklendi.
 - Test dalı commit: 25ebdee42b4eda41651d675659f87c970a30b9a5. Android derlemesi henüz doğrulanmadı. Yeni kaynak eklenmedi; kaynak bulma/etkinleştirme gecikmesi bu değişiklik kapsamında azaltılmadı. Cihazda yalnızca yetkili yerel ses/video ile test edilmeli. Ana dal korunuyor.
+
+## Dublaj araması — kişisel medya sunucusu ve süre raporu
+
+- Kullanıcı altyazı düzenlemesi istemediğini doğruladı. Altyazı ve senkron algoritmasına dokunulmadı.
+- Önceki senkron derlemesi 52958024605 başarılı ve artifact 18327603229 mevcut.
+- Kod incelemesi: adaylar aşamalı raporlansa da otomatik oynatma toplu arama sonucunu bekliyor; dış kaynak için ayarlanan arama penceresi en çok 132 saniye, sonraki her ses açılış denemesi ayrıca süre alabilir. Bu cihazda ölçülmüş süre değildir.
+- Kişisel medya sunucusundan oynatılan içerikte, aynı profil ve tercih edilen sürümle eşleşen doğrudan kişisel ses dosyaları varsa toplu arama beklenmeden mevcut oynatıcı doğrulamasına iletilir. Dil/çıkış/hesap güvenlik kontrolleri aynen korunur. Bu durumda dış tarama başlatılmaz; arka planda üçüncü taraf taraması eklenmedi. Elle seçim akışı korunur.
+- Arama raporuna olaylar sırasında geçen toplam süre eklendi. Bu sayaç sürekli çalışan canlı sayaç değildir; yeni durum geldiğinde güncellenir.
+- Yerel: 129 kişisel ses politika kontrolü, 9 yayın sözleşmesi testi ve workflow yapısal karşılaştırması başarılı. Android JUnit testi eklendi. Gerçek oynatma ve hız kazanımı cihazda doğrulanmadı.
+- Commit: 19161f158a7fb1d7abbf262018ee97659d299f4e. Android sonucu henüz doğrulanmadı. Ana dal değişmedi. Yeni dış sağlayıcı eklenmedi veya HTTP 302 onarımına gidilmedi.
