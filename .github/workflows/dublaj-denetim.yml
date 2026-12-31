@@ -4770,6 +4770,32 @@ jobs:
           schedule.write_text("package com.nuvio.tv.ui.screens.player;\n\n/** Initial sync retry policy. Does not change the audio matching algorithm. */\npublic final class ArcSyncSchedule {\n    public static final long INITIAL_MS = 14500L;\n    public static final long NORMAL_MS = 9500L;\n    public static final long EARLY_MS = 4000L;\n    private ArcSyncSchedule() {}\n    public static long retryAfterMiss(boolean detected, int earlyRetries, boolean bothHaveAudio) {\n        return !detected && bothHaveAudio && earlyRetries >= 0 && earlyRetries < 2\n                ? EARLY_MS : NORMAL_MS;\n    }\n}\n")
           SYNC_LATENCY_PATCH
 
+      - name: Kişisel sunucu ses adayları ve süre göstergesi
+        run: |
+          set -euo pipefail
+          python3 - <<'PERSONAL_AUDIO_PATCH'
+          from pathlib import Path
+          root = Path("app/src/main/java/com/nuvio/tv/ui/screens/player")
+          player = root / "ArcDubLab.kt"
+          test = Path("app/src/test/java/com/nuvio/tv/ui/screens/player/ArcDubWaitTest.kt")
+          policy = root / "ArcPersonalAudioPolicy.java"
+          def change(text, old, new):
+              if text.count(old) != 1:
+                  raise SystemExit("Kisisel ses degisikligi uygulanamadi: " + old[:80])
+              return text.replace(old, new)
+          if policy.exists():
+              raise SystemExit("ArcPersonalAudioPolicy zaten mevcut")
+          code = player.read_text()
+          code = change(code, "    val req = owner.currentSourceStreamsRequest() ?: return emptyList()\n    val token = owner.currentSourceRequestKey() ?: return emptyList()", "    val req = owner.currentSourceStreamsRequest() ?: return emptyList()\n    val token = owner.currentSourceRequestKey() ?: return emptyList()\n    val searchStarted = SystemClock.elapsedRealtime()")
+          code = change(code, "        lab.scanDetail(token,detail.entries.joinToString(\"\\n\") { \"${it.key} · ${it.value}\" })", "        val elapsed = ((SystemClock.elapsedRealtime() - searchStarted).coerceAtLeast(0L)) / 1000L\n        lab.scanDetail(token,(detail.entries.map { \"${it.key} · ${it.value}\" } + \"Arama süresi · ${elapsed} sn\").joinToString(\"\\n\"))")
+          code = change(code, "    if (personal.isNotEmpty()) detail[\"Medya sunucusu\"] = \"${personal.size} Türkçe ses adayı\"\n    limit()\n    val seconds =", "    if (personal.isNotEmpty()) detail[\"Medya sunucusu\"] = \"${personal.size} Türkçe ses adayı\"\n    limit()\n    // Early handoff is restricted to the signed-in personal media server path.\n    // Existing track-language, audio-signal and profile checks still run in start/follow.\n    val personalMatches = personal.filter { option ->\n        option.directFile != null && ArcPersonalAudioPolicy.matchesPreference(wanted, targetCut,\n            option.audioKey, option.editionKey)\n    }\n    if (ArcPersonalAudioPolicy.canHandoff(preview != null, personalMatches.size,\n            owner.serverPlayback.session(main)?.target != null,\n            owner.serverStreams.dubProfile(profile), valid())) {\n        found.clear()\n        personalMatches.forEach { found[it.uri] = it }\n        limit()\n        publish(\"${found.size} kişisel sunucu adayı · Ses dili kontrol edilecek\")\n        return found.values.toList()\n    }\n    if (personal.isNotEmpty()) publish(\"${found.size} aday · Dublaj aranıyor\")\n    val seconds =")
+          test_code = test.read_text()
+          test_code = change(test_code, "    @Test fun initialSyncRetriesAreBounded() {", "    @Test fun personalAudioEarlyHandoff() {\n        check(ArcPersonalAudioPolicy.canHandoff(false, 1, true, true, true))\n        check(!ArcPersonalAudioPolicy.canHandoff(true, 1, true, true, true))\n        check(!ArcPersonalAudioPolicy.canHandoff(false, 0, true, true, true))\n        check(!ArcPersonalAudioPolicy.canHandoff(false, 1, false, true, true))\n        check(!ArcPersonalAudioPolicy.canHandoff(false, 1, true, false, true))\n        check(!ArcPersonalAudioPolicy.canHandoff(false, 1, true, true, false))\n        check(ArcPersonalAudioPolicy.matchesPreference(null, null, null, null))\n        check(ArcPersonalAudioPolicy.matchesPreference(\"audio\", \"cut\", \"audio\", \"cut\"))\n        check(!ArcPersonalAudioPolicy.matchesPreference(\"audio\", null, \"other\", \"cut\"))\n        check(!ArcPersonalAudioPolicy.matchesPreference(null, \"cut\", \"audio\", \"other\"))\n    }\n\n    @Test fun initialSyncRetriesAreBounded() {")
+          player.write_text(code)
+          test.write_text(test_code)
+          policy.write_text("package com.nuvio.tv.ui.screens.player;\n\nimport java.util.Objects;\n\n/** Early handoff for a user's signed-in personal media server only. */\npublic final class ArcPersonalAudioPolicy {\n    private ArcPersonalAudioPolicy() {}\n\n    public static boolean matchesPreference(String wanted, String targetCut,\n                                               String audioKey, String editionKey) {\n        return (wanted == null || Objects.equals(wanted, audioKey))\n            && (targetCut == null || Objects.equals(targetCut, editionKey));\n    }\n\n    public static boolean canHandoff(boolean manualPreview, int count,\n                                     boolean personalPlayback, boolean sameProfile, boolean valid) {\n        return !manualPreview && count > 0 && personalPlayback && sameProfile && valid;\n    }\n}\n")
+          PERSONAL_AUDIO_PATCH
+
       - name: Verify Usenet Android sidecars
         run: |
           python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
