@@ -1,0 +1,25 @@
+name: Arc APK verification contract
+on:
+  push:
+    branches: [arc-denetim-test]
+    paths:
+      - '.github/workflows/dublaj-denetim.yml'
+      - '.github/workflows/arc-release-contract.yml'
+      - 'tests/arc_release_contract_test.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify APK publication contract
+        run: |
+          python3 -m venv "$RUNNER_TEMP/arc-contract"
+          "$RUNNER_TEMP/arc-contract/bin/pip" install PyYAML==6.0.3
+          "$RUNNER_TEMP/arc-contract/bin/python" tests/arc_release_contract_test.py
