@@ -126,3 +126,10 @@ Ana dal: değiştirilmedi.
 - Kullanım kotası gözetilecek; gerekli testler atlanmayacak. Model seviyesi varsayılan tercih Medium, daha yüksek düşünme gerektiğinde önce ilerleme kaydedilip kullanıcı bilgilendirilecek. Kalan kota tahmin edilmeyecek.
 - Her önemli aşama sonunda bu dosyada kök neden, ilgili dosyalar, commit, test/derleme sonucu, risk ve tek sonraki görev belirtilecek. Cihazla doğrulanmamış özellikler stabil olarak işaretlenmeyecek.
 - Bu kayıtta kod değiştirilmedi ve yeni derleme tetiklenmedi.
+
+## Cihaz geri bildirimi — sıfır sonuç ve uzayan arama
+
+- 52964996674 Android denetimleri ve derleme başarılı, artifact 18330728417 mevcut. Kullanıcı cihazda yaklaşık beş dakika arama ve tüm denemelerde sıfır sonuç bildirdi. Ekran görüntüsünde kurulu bir uzantının denemesinde 0 bağlantı görünüyor. Bu, gerçek cihaz başarısızlığıdır; önceki APK stabil kabul edilmedi.
+- Öncelik: bitmeyen arama durumunu önlemek. Otomatik ilk tarama için 150 saniyelik bağımsız iptal denetimi eklendi. Kumandadan iptal edilebilir. Eski aramanın durum güncellemeleri geçersiz kılınır ve bekleyen rapor satırları terminal duruma çekilir; sıfır sonuç ve HTTP hata satırları korunur. Ana ses değiştirilmez. Süre sınırı sonraki ayrı ses açma denemelerinin toplamını kapsamaz ve ağ altyapısının gerçekten durduğunu cihaz testi olmadan garanti etmez.
+- Yerel: 34 rapor dönüşümü, 9 yayın sözleşmesi testi ve önceki workflow adımlarının yapısal eşitliği başarılı. Android birim testi eklendi. İlgili dosya: .github/workflows/dublaj-denetim.yml (ArcDubLab.kt ve ArcSearchStatus.java üretimi). Commit: 90182576fa7aa203b7feca2f07e8dfc289f7d9bb. Android derlemesi henüz doğrulanmadı.
+- Kullanıcı BigBull ve İzlelan'ın otomatik eklenmesini ve önceki sağlayıcıların geri gelmesini istedi. Yayın yetkisi/güvenilirlik doğrulanmadığı için yeni dış sağlayıcı kurulmadı, onay mekanizması kaldırılmadı. Kaynakların sıfır sonuç vermesinin kesin nedeni henüz belirlenmedi. Dublaj bulma algoritması, üçüncü taraf erişimi, altyazı ve senkron değiştirilmedi. Cihaz testi ve erişim izni bulunan test medyası gerekli. Ana dal korunuyor.
