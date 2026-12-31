@@ -74,3 +74,12 @@ Ana dal: değiştirilmedi.
 - Yerel: 4 Java rapor testi ve workflow örnek uygulama denetimi geçti. Diğer workflow adımları değişmedi.
 - Test dalındaki yeni commit: 9a730a0cb41c1236c60c30820d34711a6fbf96a3. Android derlemesi henüz doğrulanmadı. Ana dal korunuyor.
 - Listelerim cihaz testi hâlâ açık. Yeni görev başlatılmayacak.
+
+## Modüler geliştirme — yayın kontrolü (31 Aralık 2026)
+
+- Öncelik: mevcut oynatıcı, otomatik senkron ve Listelerim işlevlerini korumak. Çok kanallı Dolby/DTS geliştirmesi sonraya bırakıldı.
+- Ayrı, hafif CI denetimi eklendi: `.github/workflows/arc-release-contract.yml` ve `tests/arc_release_contract_test.py`. Mevcut Android derlemesi veya uygulama kodu değiştirilmedi.
+- Yerel olarak mevcut workflow GitHub blob SHA ile eşleştirildi. Yedi test geçti: mevcut sözleşme ve altı olumsuz senaryo (eksik kontrol, yanlış sıra, hatayı yoksayma, koşulsuz yükleme, yanlış APK, testlerin kaldırılması).
+- Commitler: `473d8cccd5f8ccbdfc8d8f9929bf0bf056735485`, `855a6b59b40f8852f5a90ffda832f3a9ac14055e`. Hafif CI sonucu henüz doğrulanmadı. Bu statik denetim bağımsızdır; tek başına yayın işini bloke eden bir bağımlılık değildir. Mevcut derleme kendi test, lint ve APK kontrolleriyle yüklemeyi korur.
+- Önceki Android işi 52947161708 son kontrolde DEX/lint aşamasındaydı; ikinci Android derlemesi başlatılmadı. Ana dal değişmedi.
+- Harici kaynak sağlayıcılarının yayın yetkisi ve oynatma başarısı doğrulanmadığından yeni üçüncü taraf kaynak eklenmedi. Bağımsız ses modülü refaktörü ve ek senkron değişikliği yapılmadı. Sonraki aşama için yetkili test medyası ve mevcut cihaz testi gereklidir.
