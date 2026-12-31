@@ -41,3 +41,11 @@ Ana dal: değiştirilmedi.
 - Yerel üretici: denetim/generate.py
 - Eski yerel test sonuçları: denetim/check3.log, buildden/dbtest/out.log
 - Önce bu dosyayı ve cihaz test sonuçlarını oku. Başarılı derleme ve testleri sebepsizce tekrarlama. Ana dalı değiştirme.
+
+## Sıradaki öncelik — gerçek cihazlarda Listelerim eşitlemesi
+
+- Durum: cihaz testi bekliyor. 31 Aralık 2026 tarihinde ADB kontrolünde bağlı Android cihazı bulunmadı.
+- Önceki başarılı derleme ve otomatik testler tekrar çalıştırılmadı. Kaynak kodda değişiklik yapılmadı.
+- Telefon ve TV'de Arc Denetim'i aynı hesap ve aynı profille aç. Telefonda bir deneme kategorisi oluştur ve erişim iznin bulunan bir içerik kaydı ekle. TV'de Listelerim > Eşitle'yi seç. Kategori ve kaydın geldiğini doğrula.
+- Kullanıcıdan beklenen sonuç: TV'de kategori ve kayıt görünüyor mu, eşitleme durumu hangi mesajı gösteriyor?
+- Test sonuçlanmadan diğer görev başlatılmayacak. Başarısız olursa ilgili eşitleme hatası incelenecek.
