@@ -98,3 +98,10 @@ Ana dal: değiştirilmedi.
 - 52952016062: zorunlu ön kontrol ve tüm Android derleme adımları başarıyla tamamlandı. Artifact 18325945644 GitHub listesinde doğrulandı, 272.840.266 bayt, son kullanma 7 Ocak 2027 14:15 Türkiye saati.
 - İndirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52952016062/artifacts/18325945644 . Arşiv listesi ve süresi doğrulandı; arşiv yeniden indirilmedi.
 - Cihaz testleri bekleniyor. Yeni kaynak kodu değişikliği veya yeni derleme başlatılmadı.
+
+## Cihaz geri bildirimi — senkron bekleme süresi
+
+- Ekranda yerel TMDB kimliği bulundu (1084244); iki aday bildirildi, bir arama devam ediyordu. HTTP 302 depo yanıtı ayrı bir sorundur; hedef yönlendirme ve yayın yetkisi doğrulanmadı. Belirli depoya erişim onarımı yapılmadı.
+- Senkronun ilk ölçümü 14,5 saniye olarak korundu. İlk ölçüm sonuçsuzsa, iki ses ölçerde veri varsa ve henüz eşleşme bulunmadıysa en çok iki 4 saniyelik erken tekrar eklendi; sonrasında eski 9,5 saniyelik aralık korunur. Eşleşme algoritması, dil doğrulama, sağlayıcı taraması, oynatma ve kayıtlı gecikme politikası değiştirilmedi.
+- Yerel: 25 zamanlama kontrolü, altı sentetik ses eşleşme örneği ve 9 yayın sözleşmesi testi başarılı. Altı sentetik örneğin dördünde 24 s yerine 18,5 s kontrolünde eşleşme bulundu; ikisinde 14,5 s değişmedi. Test yaklaşık örnekleme süresidir, cihaz ölçümü değildir. Önceki workflow adımlarının yapısal eşitliği doğrulandı. Android JUnit testi eklendi.
+- Test dalı commit: 25ebdee42b4eda41651d675659f87c970a30b9a5. Android derlemesi henüz doğrulanmadı. Yeni kaynak eklenmedi; kaynak bulma/etkinleştirme gecikmesi bu değişiklik kapsamında azaltılmadı. Cihazda yalnızca yetkili yerel ses/video ile test edilmeli. Ana dal korunuyor.
