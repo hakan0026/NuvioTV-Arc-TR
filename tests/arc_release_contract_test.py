@@ -16,6 +16,11 @@ ORDER = [
 def violations(doc):
     job = doc['jobs']['telefon']
     steps = job['steps']
+    caller = doc['jobs'].get('contract', {})
+    if (job.get('needs') != 'contract' or 'if' in job or
+            caller.get('uses') != './.github/workflows/arc-release-contract.yml' or
+            'if' in caller or caller.get('continue-on-error', False) is not False):
+        return ['Android build must require successful contract check']
     names = [s.get('name') for s in steps]
     errors = []
     if any(names.count(name) != 1 for name in ORDER):
@@ -54,6 +59,16 @@ class ReleaseContractTest(unittest.TestCase):
     def mutate(self, action):
         doc = copy.deepcopy(self.doc)
         action(doc['jobs']['telefon']['steps'])
+        self.assertTrue(violations(doc))
+
+    def test_missing_dependency(self):
+        doc = copy.deepcopy(self.doc)
+        doc['jobs']['telefon'].pop('needs', None)
+        self.assertTrue(violations(doc))
+
+    def test_bypassed_dependency(self):
+        doc = copy.deepcopy(self.doc)
+        doc['jobs']['telefon']['if'] = 'always()'
         self.assertTrue(violations(doc))
 
     def test_missing_verification(self):
