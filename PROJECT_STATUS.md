@@ -92,3 +92,9 @@ Ana dal: değiştirilmedi.
 - GitHub Actions: genişletilmiş hafif denetim 52952083838 başarılı. Zorunlu denetimli Android çalıştırması 52952016062: contract / contract başarılı, Android işi devam ediyor. Yeni APK henüz doğrulanmadı. Ayrı tam derleme tekrar tetiklenmedi; bu çalıştırma workflow değişikliğiyle otomatik başladı.
 - Yeni commitler: 76d6f0c14a8fa19020b064bd903b98bd146ffa97, 9a9648f66f15d464cb75a50eb09ff143299f23e3, 378a556808e32e4a6a7c3b6e91fee4a3d70a07e8. Bu Android çalıştırması önceki 7 testli sürümü kullanır; 9 testli sürüm bağımsız CI'da başarılı ve gelecekteki Android çalıştırmalarında kullanılacak.
 - Sıradaki iş için cihaz testi bekleniyor; Dolby/DTS ve yeni harici sağlayıcılar eklenmedi. Statik CI kontrolü cihazda gerçek oynatmayı garanti etmez.
+
+## Zorunlu denetimli Android derlemesi — başarılı
+
+- 52952016062: zorunlu ön kontrol ve tüm Android derleme adımları başarıyla tamamlandı. Artifact 18325945644 GitHub listesinde doğrulandı, 272.840.266 bayt, son kullanma 7 Ocak 2027 14:15 Türkiye saati.
+- İndirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52952016062/artifacts/18325945644 . Arşiv listesi ve süresi doğrulandı; arşiv yeniden indirilmedi.
+- Cihaz testleri bekleniyor. Yeni kaynak kodu değişikliği veya yeni derleme başlatılmadı.
