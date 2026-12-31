@@ -55,3 +55,12 @@ Ana dal: değiştirilmedi.
 - 31 Aralık 2026: başarılı Actions çalıştırmasının (52938894328) çıktı listesi artık boş. APK arşivi 18320390907 için GitHub API 404 döndürüyor.
 - Kaynak kod ve ana dal değişmedi. Öncelikli cihaz testi için APK yeniden erişilebilir olmalı.
 - Yalnızca eksik APK'yı yeniden üretmek amacıyla başarılı derleme işini tekrar çalıştırma onayı bekleniyor; otomatik onay denetimi önceki başarılı işleri tekrar etmeme talimatı nedeniyle çağrıyı reddetti.
+
+## APK yeniden oluşturuldu — başarılı
+
+- Kullanıcı yalnızca eksik APK'nın yeniden oluşturulmasını açıkça onayladı.
+- Aynı workflow commit'i yeniden derlendi. Kaynak kod değişmedi.
+- Yeni artifact: 18321056917; 272.840.046 bayt. Son kullanma: 7 Ocak 2027, 13:04 Türkiye saati.
+- GitHub API üzerinden ZIP indirme işlemi başarıyla doğrulandı.
+- Yeni indirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328/artifacts/18321056917
+- Öncelikli cihaz testi bekliyor. Başka görev başlatılmadı.
