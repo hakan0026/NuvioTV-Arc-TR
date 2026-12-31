@@ -1,5 +1,6 @@
 name: Arc APK verification contract
 on:
+  workflow_call:
   push:
     branches: [arc-denetim-test]
     paths:
