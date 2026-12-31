@@ -15,27 +15,29 @@ Ana dal: değiştirilmedi.
 - Önceki testler: 12.029 kimlik kontrolü, 2.754 ek kontrol, 16 geriye dönük kontrol; liste birleştirme ve yerel SQL testleri geçti.
 - GitHub test dalı başarıyla oluşturuldu. Kullanıcı depo yazma yetkisini güncelledi.
 
-## Devam eden / doğrulanacak
+## Derleme sonucu — BAŞARILI
 
-- GitHub Actions üzerinden Android derlemesi ve ilgili JUnit testleri.
-- Önceki yerel Android derlemesi Kotlin aşamasında çalışma ortamı kesilince tamamlanmadı; APK doğrulanmadı.
-- Gerçek telefon / TV'de hesap eşitlemesi, otomatik ses senkronu ve yasal erişim sağlanan medyada oynatma doğrulaması gerekiyor.
-- Eski ayrı paket içindeki yerel kayıtlar Android uygulama izolasyonu sebebiyle yeni pakete kendiliğinden taşınmaz.
-- Film kimliği bulunması, Türkçe ses varlığı garantisi değildir. Ad/yıl sorgusu çevrimiçi hizmete ihtiyaç duyabilir.
-
-## Devam noktası
-
-- Hazırlanan yerel üretici: denetim/generate.py
-- Workflow: .github/workflows/dublaj-denetim.yml (yalnızca test dalı)
-- Yerel önceki denetim sonuçları: denetim/check3.log, buildden/dbtest/out.log
-- Beklenen çıktı: Arc-Denetim APK (ARM64 ve ARMv7).
-- Önce Actions çalıştırmasını kontrol et. Hata varsa ilk asıl hatayı düzelt, testleri tekrar çalıştır; ana dalı değiştirme.
-
-## GitHub kontrol noktası
-
+- GitHub Actions Android JUnit testleri, DEX ve lint adımı başarılı.
+- APK derleme, paket adı, ARM64/ARMv7, başlatıcı ve arşiv bütünlüğü kontrolleri başarılı.
+- Çıktı: Arc-Denetim (ZIP içinde Arc-Denetim.apk, yaklaşık 273 MB).
+- Doğrudan indirme (GitHub oturumu gerekebilir): https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328/artifacts/18320390907
+- Derleme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328
+- APK arşivinin geçerlilik sonu: 7 Ocak 2027, 12:40 (Türkiye saati).
 - Workflow commit: `e2830e10d8059ce8acb93c83610e8d8043e6efc1`.
-- Yalnızca test dalına gönderildi. Push tetikleyicisi test dalına ayarlandı.
-- Actions sonucu ve APK indirme bağlantısı henüz doğrulanmadı.
+- Ana dal değiştirilmedi. Önceki kesintili yerel derleme tekrar çalıştırılmadı.
 
-- Actions çalıştırması: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/52938894328
-- Checkout başarılı, Java kurulumu devam ediyor. APK yolu doğrulanınca güncellenecek.
+## Devam edilecek cihaz testleri
+
+- Arc Denetim'i mevcut uygulamanın yanında kur. Eski uygulamayı silme.
+- Telefon ve TV'de aynı hesap ve profil ile giriş yap. Listelerim'e bir kayıt ekle ve diğer cihazda Eşitle'yi kontrol et.
+- Yasal erişim sağlanan medya ile otomatik Türkçe ses ve senkron, ileri/geri alma, kaldığı yerden devam etme, çok kanallı ses ve kumanda işlevlerini sınamak gerekiyor.
+- Eski ayrı paket içindeki yerel kayıtlar Android uygulama izolasyonu nedeniyle kendiliğinden taşınmaz.
+- Film kimliği bulunması Türkçe ses varlığını garanti etmez. Ad/yıl sorgusu çevrimiçi hizmete ihtiyaç duyabilir.
+
+## Yeniden devam etme
+
+- Dal: arc-denetim-test
+- Workflow: .github/workflows/dublaj-denetim.yml
+- Yerel üretici: denetim/generate.py
+- Eski yerel test sonuçları: denetim/check3.log, buildden/dbtest/out.log
+- Önce bu dosyayı ve cihaz test sonuçlarını oku. Başarılı derleme ve testleri sebepsizce tekrarlama. Ana dalı değiştirme.
