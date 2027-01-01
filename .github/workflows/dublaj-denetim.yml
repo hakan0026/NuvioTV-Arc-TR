@@ -513,6 +513,28 @@ jobs:
           import org.junit.Assert.assertEquals
           import org.junit.Test
           class ArcDubWaitTest {
+              @Test fun safeExternalAudioDiagnostic() {
+                  val d = ArcAudioDiagnostic()
+                  val secret = "https://example.invalid/signed?token=PRIVATE_TOKEN"
+                  d.stage(ArcAudioDiagnostic.Stage.MEDIA)
+                  d.declared("video/x-matroska")
+                  d.headers(mapOf("Content-Type" to listOf("text/html; secret=PRIVATE_TOKEN"),
+                      "Authorization" to listOf(secret)))
+                  d.format("video/x-matroska", "audio/ac3", 6)
+                  d.loadError(java.net.SocketTimeoutException(secret))
+                  val report = d.render(ArcAudioDiagnostic.Outcome.PLAYER_ERROR, 3003,
+                      java.io.IOException(secret, java.io.EOFException(secret)), 200, 550L)
+                  check(report.contains("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED"))
+                  check(report.contains("MEDIA") && report.contains("text/html") &&
+                      report.contains("audio/ac3") && report.contains("6 (5.1)"))
+                  check(report.contains("IOException > EOFException") && report.contains("SocketTimeoutException"))
+                  check(!report.contains(secret) && !report.contains("PRIVATE_TOKEN") &&
+                      !report.contains("example.invalid") && !report.contains("Authorization"))
+                  d.format(secret, secret, 999)
+                  val unknown = d.render(ArcAudioDiagnostic.Outcome.START_ERROR, -1,
+                      java.lang.IllegalStateException(secret), -1, 0L)
+                  check(!unknown.contains(secret) && !unknown.contains("999"))
+              }
               @Test fun keepMainMutedAcrossSeekAndPause() {
                   val m = ArcDubMix()
                   check(!m.waiting(0L, true) && !m.holdsMain())
@@ -2122,6 +2144,144 @@ jobs:
       - name: Ses eşleştirme ve ölçüm
         run: |
           set -euo pipefail
+          cat > app/src/main/java/com/nuvio/tv/ui/screens/player/ArcAudioDiagnostic.java <<'ARCAUDIODIAG'
+          package com.nuvio.tv.ui.screens.player;
+          
+          import java.util.Locale;
+          import java.util.Map;
+          import java.util.List;
+          import java.util.ArrayList;
+          
+          /** In-memory, allowlisted diagnostic fields; never retain exception messages, URIs or raw headers. */
+          public final class ArcAudioDiagnostic {
+              public enum Stage { PREPARING, MANIFEST, MEDIA, BUFFERING, TRACKS, READY, LANGUAGE, ALIGN, OUTPUT, PLAYING, ENDED }
+              public enum Outcome { ACTIVE, PLAYER_ERROR, START_ERROR, TIMEOUT, LANGUAGE, NO_AUDIO, ALIGN, OUTPUT, ENDED, OTHER }
+              private static final String UNKNOWN = "Bilinmiyor";
+              private Stage stage = Stage.PREPARING;
+              private String declared = UNKNOWN, response = UNKNOWN, container = UNKNOWN, codec = UNKNOWN;
+              private int channels = -1;
+              private String loadCause = UNKNOWN;
+              public void stage(Stage value) { if (value != null) stage = value; }
+              public void declared(String mime) { declared = mime(mime); }
+              public void headers(Map<String, ? extends List<String>> headers) {
+                  if (headers == null) return;
+                  for (Map.Entry<String, ? extends List<String>> e : headers.entrySet()) {
+                      if ("content-type".equalsIgnoreCase(e.getKey()) && e.getValue() != null) {
+                          for (String value : e.getValue()) {
+                              String safe = mime(value);
+                              if (!UNKNOWN.equals(safe)) response = safe;
+                              else if (value != null && value.length() <= 512) response = "Tanınmayan tür";
+                          }
+                      }
+                  }
+              }
+              public void format(String containerMime, String sampleMime, int count) {
+                  container = mime(containerMime);
+                  codec = mime(sampleMime);
+                  channels = count >= 1 && count <= 32 ? count : -1;
+              }
+              public void loadError(Throwable error) { loadCause = causes(error); }
+              private static String mime(String raw) {
+                  if (raw == null || raw.length() > 512) return UNKNOWN;
+                  String value = raw.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+                  switch(value) {
+                      case "audio/mp4": case "video/mp4": case "application/mp4":
+                      case "audio/x-matroska": case "video/x-matroska": case "audio/webm": case "video/webm":
+                      case "audio/wav": case "audio/x-wav": case "audio/vnd.wave":
+                      case "audio/mpeg": case "audio/mp4a-latm": case "audio/aac": case "audio/aacp":
+                      case "audio/ac3": case "audio/eac3": case "audio/eac3-joc": case "audio/ac4": case "audio/true-hd":
+                      case "audio/vnd.dts": case "audio/vnd.dts.hd": case "audio/vnd.dts.uhd":
+                      case "audio/flac": case "audio/x-flac": case "audio/opus": case "audio/vorbis":
+                      case "audio/ogg": case "application/ogg": case "audio/raw":
+                      case "video/mp2t": case "video/mpeg": case "video/quicktime":
+                      case "application/x-mpegurl": case "application/vnd.apple.mpegurl": case "audio/mpegurl":
+                      case "application/dash+xml": case "application/vnd.ms-sstr+xml":
+                      case "application/octet-stream": case "text/html": case "application/json": case "text/plain":
+                          return value;
+                      default: return UNKNOWN;
+                  }
+              }
+              private static String causes(Throwable error) {
+                  if (error == null) return UNKNOWN;
+                  List<String> result = new ArrayList<>();
+                  for (int i=0; error!=null && i<8; i++, error=error.getCause()) {
+                      String name = error.getClass().getSimpleName();
+                      switch(name) {
+                          case "ExoPlaybackException": case "PlaybackException": case "ParserException":
+                          case "UnrecognizedInputFormatException": case "InvalidResponseCodeException":
+                          case "InvalidContentTypeException": case "HttpDataSourceException":
+                          case "DataSourceException": case "FileDataSourceException": case "ContentDataSourceException":
+                          case "SocketTimeoutException": case "SocketException": case "UnknownHostException":
+                          case "ConnectException": case "SSLException": case "SSLHandshakeException": case "EOFException":
+                          case "IOException": case "FileNotFoundException": case "SecurityException":
+                          case "DecoderInitializationException": case "DecoderException": case "MediaCodecDecoderException":
+                          case "CodecException": case "AudioTrackInitializationException": case "InitializationException":
+                          case "WriteException": case "UnexpectedDiscontinuityException":
+                          case "IllegalArgumentException": case "IllegalStateException":
+                              result.add(name); break;
+                          default: result.add("Diğer istisna");
+                      }
+                  }
+                  return String.join(" > ", result);
+              }
+              private static String reason(int code) {
+                  switch(code) {
+                      case 3001: return "Kapsayıcı bozuk";
+                      case 3002: return "Manifest bozuk";
+                      case 3003: return "Kapsayıcı veya kapsayıcı özelliği desteklenmiyor";
+                      case 3004: return "Manifest özelliği desteklenmiyor";
+                      case 2001: return "Ağ bağlantı hatası";
+                      case 2002: return "Ağ zaman aşımı";
+                      case 2003: return "Geçersiz içerik türü";
+                      case 2004: return "HTTP yanıt hatası";
+                      case 4001: return "Decoder başlatılamadı";
+                      case 4002: return "Decoder sorgulanamadı";
+                      case 4003: return "Kod çözme hatası";
+                      case 4004: return "Biçim cihaz kapasitesini aşıyor";
+                      case 4005: return "Biçim desteklenmiyor";
+                      case 5001: return "Ses çıkışı başlatılamadı";
+                      case 5002: return "Ses çıkışı yazma hatası";
+                      case 1003: return "Zaman aşımı";
+                      default: return UNKNOWN;
+                  }
+              }
+              private static String codeName(int code) {
+                  switch(code) {
+                      case 1003: return "ERROR_CODE_TIMEOUT";
+                      case 2001: return "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED";
+                      case 2002: return "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT";
+                      case 2003: return "ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE";
+                      case 2004: return "ERROR_CODE_IO_BAD_HTTP_STATUS";
+                      case 3001: return "ERROR_CODE_PARSING_CONTAINER_MALFORMED";
+                      case 3002: return "ERROR_CODE_PARSING_MANIFEST_MALFORMED";
+                      case 3003: return "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED";
+                      case 3004: return "ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED";
+                      case 4001: return "ERROR_CODE_DECODER_INIT_FAILED";
+                      case 4002: return "ERROR_CODE_DECODER_QUERY_FAILED";
+                      case 4003: return "ERROR_CODE_DECODING_FAILED";
+                      case 4004: return "ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES";
+                      case 4005: return "ERROR_CODE_DECODING_FORMAT_UNSUPPORTED";
+                      case 5001: return "ERROR_CODE_AUDIO_TRACK_INIT_FAILED";
+                      case 5002: return "ERROR_CODE_AUDIO_TRACK_WRITE_FAILED";
+                      default: return UNKNOWN;
+                  }
+              }
+              public String render(Outcome outcome, int code, Throwable error, int http, long millis) {
+                  String errorStage = code >= 3001 && code <= 3004 ? "Medya ayrıştırma"
+                      : code >= 2000 && code < 3000 ? "Medya yükleme"
+                      : code >= 4000 && code < 5000 ? "Decoder"
+                      : code >= 5000 && code < 6000 ? "Ses çıkışı" : UNKNOWN;
+                  return "Sonuç: "+outcome.name()+"\nAşama: "+stage.name()+" · hata sınıfı: "+errorStage
+                      +"\nMedia3: "+(code > 0 ? code+" · "+codeName(code)+" · "+reason(code) : "Yok")
+                      +"\nİstisna zinciri: "+causes(error)+"\nSon yükleme istisnası: "+loadCause
+                      +"\nHTTP: "+(http>=100 && http<=599 ? Integer.toString(http) : UNKNOWN)
+                      +"\nBildirilen biçim: "+declared+"\nYanıt Content-Type: "+response
+                      +"\nKapsayıcı (parça): "+container+"\nCodec MIME: "+codec
+                      +"\nKanal: "+(channels > 0 ? Integer.toString(channels)+(channels==2?" (Stereo)":channels==6?" (5.1)":channels==8?" (7.1)":"") : UNKNOWN)
+                      +"\nGeçen süre: "+Math.max(0L, millis)+" ms";
+              }
+          }
+          ARCAUDIODIAG
           cat > app/src/main/java/com/nuvio/tv/ui/screens/player/ArcDubLab.kt <<'DUBLAB'
           @file:OptIn(androidx.media3.common.util.UnstableApi::class)
 
@@ -3243,6 +3403,89 @@ jobs:
                       }
                   }
               }
+              // Diagnostics are in-memory, scoped to this playback/profile, and exported only by user action.
+              private var audioDiagnostic: ArcAudioDiagnostic? = null
+              private var diagnosticStarted = 0L
+              private var diagnosticMain: ExoPlayer? = null
+              private var diagnosticKey: String? = null
+              private var diagnosticProfile = -1
+              private var diagnosticRows by androidx.compose.runtime.mutableStateOf(emptyList<String>())
+              private var diagnosticLive by androidx.compose.runtime.mutableStateOf("")
+              private fun diagnosticScope() = diagnosticMain === owner._exoPlayer &&
+                  diagnosticKey == owner.currentSourceRequestKey() && diagnosticProfile == owner.profileId
+              private fun beginAudioDiagnostic(movie: ExoPlayer) {
+                  if (!diagnosticScope()) diagnosticRows = emptyList()
+                  diagnosticMain = movie
+                  diagnosticKey = owner.currentSourceRequestKey()
+                  diagnosticProfile = owner.profileId
+                  diagnosticStarted = SystemClock.elapsedRealtime()
+                  audioDiagnostic = ArcAudioDiagnostic()
+                  publishAudioDiagnostic()
+              }
+              private fun publishAudioDiagnostic() {
+                  val d = audioDiagnostic ?: return
+                  if (!diagnosticScope()) return
+                  diagnosticLive = d.render(ArcAudioDiagnostic.Outcome.ACTIVE, -1, null, -1,
+                      SystemClock.elapsedRealtime() - diagnosticStarted)
+              }
+              private fun finishAudioDiagnostic(outcome: ArcAudioDiagnostic.Outcome, code: Int = -1,
+                                                error: Throwable? = null, http: Int = -1) {
+                  val d = audioDiagnostic ?: return
+                  audioDiagnostic = null
+                  diagnosticLive = ""
+                  if (!diagnosticScope()) return
+                  diagnosticRows = (diagnosticRows + d.render(outcome, code, error, http,
+                      SystemClock.elapsedRealtime() - diagnosticStarted)).takeLast(4)
+              }
+              fun audioDiagnosticReport(): String {
+                  val rows = diagnosticRows
+                  val live = diagnosticLive
+                  if (!diagnosticScope()) return ""
+                  val all = rows + listOfNotNull(live.takeIf { it.isNotBlank() })
+                  return all.mapIndexed { n, row -> "Deneme ${n + 1}\n$row" }.joinToString("\n\n")
+              }
+              private fun diagnosticFormat(format: androidx.media3.common.Format?) {
+                  if (format != null) audioDiagnostic?.format(format.containerMimeType, format.sampleMimeType, format.channelCount)
+              }
+              private fun diagnosticTracks(tracks: androidx.media3.common.Tracks) {
+                  for (group in tracks.groups) {
+                      if (group.type != C.TRACK_TYPE_AUDIO) continue
+                      for (i in 0 until group.length) {
+                          if (group.isTrackSelected(i)) {
+                              diagnosticFormat(group.getTrackFormat(i))
+                              return
+                          }
+                      }
+                  }
+              }
+              private fun diagnosticListener(p: ExoPlayer) {
+                  p.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+                      override fun onLoadStarted(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                          loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                          mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData) {
+                          if (sound !== p || p.playbackState == Player.STATE_READY) return
+                          audioDiagnostic?.stage(if (mediaLoadData.dataType == C.DATA_TYPE_MANIFEST)
+                              ArcAudioDiagnostic.Stage.MANIFEST else ArcAudioDiagnostic.Stage.MEDIA)
+                      }
+                      override fun onLoadCompleted(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                          loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                          mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData) {
+                          if (sound !== p) return
+                          audioDiagnostic?.headers(loadEventInfo.responseHeaders)
+                          if (mediaLoadData.trackType == C.TRACK_TYPE_AUDIO) diagnosticFormat(mediaLoadData.trackFormat)
+                          publishAudioDiagnostic()
+                      }
+                      override fun onLoadError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+                          loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo,
+                          mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData,
+                          error: java.io.IOException, wasCanceled: Boolean) {
+                          if (sound !== p || wasCanceled) return
+                          audioDiagnostic?.headers(loadEventInfo.responseHeaders)
+                          audioDiagnostic?.loadError(error)
+                          publishAudioDiagnostic()
+                      }
+                  })
+              }
               private var stream = ""
               private val mix = ArcDubMix()
               private var pluginName: String? = null
@@ -3302,6 +3545,12 @@ jobs:
               }
 
               private fun details(p: ExoPlayer, message: String) {
+                  if (sound === p) when (message) {
+                      "Dil kontrolü" -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.LANGUAGE)
+                      "Eşitleme" -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.ALIGN)
+                      "Ses ölçülüyor" -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.OUTPUT)
+                      "Çalıyor" -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.PLAYING)
+                  }
                   if (pluginName == null || sound !== p) return
                   phase = message
                   val lag = if (readyOnce) " · fark ${(lastDrift / 50L) * 50L} ms" else ""
@@ -3576,6 +3825,21 @@ jobs:
               }
 
               fun stop(message: String? = null) {
+                  if (message == null) {
+                      audioDiagnostic = null
+                      diagnosticLive = ""
+                  } else {
+                      val outcome = when {
+                          message == "Harici ses bitti" -> ArcAudioDiagnostic.Outcome.ENDED
+                          message.contains("Zaman aşımı", ignoreCase = true) -> ArcAudioDiagnostic.Outcome.TIMEOUT
+                          message.startsWith("Türkçe") -> ArcAudioDiagnostic.Outcome.LANGUAGE
+                          message == "Ses parçası yok" -> ArcAudioDiagnostic.Outcome.NO_AUDIO
+                          message == "Eşitlenemedi" || message.contains("Sarma desteklenmiyor") -> ArcAudioDiagnostic.Outcome.ALIGN
+                          message == "Çıkış doğrulanamadı" -> ArcAudioDiagnostic.Outcome.OUTPUT
+                          else -> ArcAudioDiagnostic.Outcome.OTHER
+                      }
+                      finishAudioDiagnostic(outcome)
+                  }
                   cleanSession(message)
                   if (message != null && pluginName != null) {
                       val label = when {
@@ -3629,6 +3893,8 @@ jobs:
                   val response = error.findInvalidResponseCodeException()
                   val prefix = if (simulation) "Test" else "Harici ses"
                   val code = response?.responseCode
+                  if (response != null) audioDiagnostic?.headers(response.headerFields)
+                  finishAudioDiagnostic(ArcAudioDiagnostic.Outcome.PLAYER_ERROR, error.errorCode, error, code ?: -1)
                   val msg = when (code) {
                       403 -> "HTTP 403 · Reddedildi"
                       404 -> "HTTP 404 · Bulunamadı"
@@ -3722,6 +3988,7 @@ jobs:
                   tone = test == 1 || test == 2
                   pendingSince = SystemClock.elapsedRealtime()
                   lastSeek = pendingSince
+                  beginAudioDiagnostic(movie)
                   try {
                       val factory: DataSource.Factory = if (simulation) {
                           DataSource.Factory { DubTestError(test) }
@@ -3768,6 +4035,7 @@ jobs:
                       }
                       val p = builder.build()
                       sound = p
+                      diagnosticListener(p)
                       if (pluginName != null) monitor(p)
                       movie.addListener(movieEvents)
                       p.volume = 0f
@@ -3777,9 +4045,20 @@ jobs:
                           .setPreferredAudioLanguage("tr").build()
                       p.addListener(object : Player.Listener {
                           override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                              if (sound === p) {
+                                  audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.TRACKS)
+                                  diagnosticTracks(tracks)
+                                  publishAudioDiagnostic()
+                              }
                               if (sound === p && pluginName != null && !localAudio && !selectedTurkish(tracks)) {
                                   gate.reset()
                                   waitingForSound(p, movie, SystemClock.elapsedRealtime())
+                              }
+                          }
+                          override fun onIsPlayingChanged(isPlaying: Boolean) {
+                              if (sound === p && isPlaying) {
+                                  audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.PLAYING)
+                                  publishAudioDiagnostic()
                               }
                           }
                           override fun onPlayerError(error: PlaybackException) {
@@ -3787,6 +4066,12 @@ jobs:
                           }
                           override fun onPlaybackStateChanged(playbackState: Int) {
                               if (sound !== p) return
+                              when (playbackState) {
+                                  Player.STATE_BUFFERING -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.BUFFERING)
+                                  Player.STATE_READY -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.READY)
+                                  Player.STATE_ENDED -> audioDiagnostic?.stage(ArcAudioDiagnostic.Stage.ENDED)
+                              }
+                              publishAudioDiagnostic()
                               if (playbackState == Player.STATE_ENDED) {
                                   stop(if (pluginName != null && !started) "Çıkış doğrulanamadı" else "Harici ses bitti")
                               }
@@ -3805,6 +4090,7 @@ jobs:
                               responseHeaders = source.behaviorHints?.proxyHeaders?.response,
                               declaredType = source.declaredType
                           )
+                          audioDiagnostic?.declared(mime)
                           if (mime != null) item.setMimeType(mime)
                           inputType = when (mime) {
                               androidx.media3.common.MimeTypes.APPLICATION_M3U8 -> "HLS"
@@ -3813,10 +4099,14 @@ jobs:
                           }
                       }
                       details(p, phase)
+                      publishAudioDiagnostic()
                       p.setMediaItem(item.build(), if (tone) 0L else (movie.currentPosition - offset).coerceAtLeast(0L))
                       p.prepare()
                       if (sound === p) handler.post(timer)
-                  } catch (_: Exception) { stop("Harici ses başlatılamadı") }
+                  } catch (e: Exception) {
+                      finishAudioDiagnostic(ArcAudioDiagnostic.Outcome.START_ERROR, error = e)
+                      stop("Harici ses başlatılamadı")
+                  }
               }
 
               private fun follow(force: Boolean = false) {
@@ -4026,6 +4316,7 @@ jobs:
               val ctx = LocalContext.current
               val lab = controller.arcDubLab
               val diagnostics = lab.report()
+              val audioDiagnostic = lab.audioDiagnosticReport()
               val arcSources by controller.pluginManager.arcStatus.collectAsState()
               val sourceInfo = arcSources?.takeIf { it.first == controller.profileId }?.second
               val localReady = lab.hasLocal()
@@ -4062,6 +4353,31 @@ jobs:
                   }
                   if (lab.audioStatus.isNotBlank()) {
                       item { PanelActionRow(lab.audioStatus, {}, enabled = false) }
+                  }
+                  if (audioDiagnostic.isNotBlank()) {
+                      item { PanelActionRow("Harici ses tanılama ayrıntıları", {
+                          val report = lab.audioDiagnosticReport()
+                          if (report.isNotBlank()) AlertDialog.Builder(ctx)
+                              .setTitle("Harici ses tanılama")
+                              .setMessage(report)
+                              .setPositiveButton("Kapat", null).show()
+                      }) }
+                      item { PanelActionRow("Tanılama raporunu kopyala", {
+                          val report = lab.audioDiagnosticReport()
+                          if (report.isNotBlank()) {
+                              val clip = android.content.ClipData.newPlainText("Harici ses tanılama", report)
+                              if (android.os.Build.VERSION.SDK_INT >= 24) {
+                                  clip.description.extras = android.os.PersistableBundle().apply {
+                                      putBoolean("android.content.extra.IS_SENSITIVE", true)
+                                  }
+                              }
+                              val clipboard = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                              if (clipboard != null) {
+                                  clipboard.setPrimaryClip(clip)
+                                  Toast.makeText(ctx, "Tanılama raporu kopyalandı", Toast.LENGTH_SHORT).show()
+                              }
+                          }
+                      }) }
                   }
                   items(diagnostics.size) { n -> PanelActionRow(diagnostics[n], {}, enabled = false) }
                   if (localReady) item { PanelActionRow("Seçilen sesi başlat", { close(); lab.useLocal() }) }
