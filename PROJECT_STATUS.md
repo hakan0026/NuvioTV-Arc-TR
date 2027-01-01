@@ -1,16 +1,18 @@
 # Arc Denetim — proje durumu
 
-Son güncelleme: 31 Aralık 2026
+Son güncelleme: 1 Ocak 2027
 Test dalı: `arc-denetim-test`
 Temel commit: `00cc089f35bf10296407ea07d011d945f2dce501`
 Ana dal: değiştirilmedi.
+
+**Güncel durum:** Listelerim eşitlemesi, kullanıcının gerçek telefon ve Android TV testleri kapsamında tamamlandı (5/5 senaryo başarılı). Eski tarihli bekleme kayıtları tarihsel durumdur; güncel sonuç aşağıdaki gerçek cihaz doğrulamasında yer alır. Kullanıcı yeni görev başlatılmamasını istedi.
 
 ## Tamamlanan çalışmalar
 
 - Kimlik tablosu: 99.695 film, 61.157 dizi. Çakışma ve geçerlilik denetimleri.
 - Cihaz kimlik önbelleği: 500 kayıt, 30 gün; temizleme menüsü.
 - Dublaj adaylarının 20 ile sınırlandırılması ve kaynak başarısına göre sıralama. Mevcut oynatma/senkron bileşenleri korundu.
-- Listelerim: hesap/profil bazlı liste eşitlemesi, çevrimdışı kayıt, çakışma denetimi ve eski kayıtları koruma.
+- Listelerim: hesap/profil bazlı liste eşitlemesi, çevrimdışı kayıt, çakışma denetimi ve eski kayıtları koruma. Gerçek telefon ve Android TV üzerinde kullanıcı tarafından bildirilen 5/5 senaryo başarılı; cihaz testi görevi tamamlandı (1 Ocak 2027).
 - Ayrı Android paket adı: `com.nuvio.tv.test.denetim`. Eski uygulamayı kaldırmaya gerek yok.
 - Önceki testler: 12.029 kimlik kontrolü, 2.754 ek kontrol, 16 geriye dönük kontrol; liste birleştirme ve yerel SQL testleri geçti.
 - GitHub test dalı başarıyla oluşturuldu. Kullanıcı depo yazma yetkisini güncelledi.
@@ -29,7 +31,7 @@ Ana dal: değiştirilmedi.
 ## Devam edilecek cihaz testleri
 
 - Arc Denetim'i mevcut uygulamanın yanında kur. Eski uygulamayı silme.
-- Telefon ve TV'de aynı hesap ve profil ile giriş yap. Listelerim'e bir kayıt ekle ve diğer cihazda Eşitle'yi kontrol et.
+- Listelerim telefon–TV eşitlemesi: tamamlandı; gerçek cihaz sonuçları aşağıda. Tekrar test gerekmiyor.
 - Yasal erişim sağlanan medya ile otomatik Türkçe ses ve senkron, ileri/geri alma, kaldığı yerden devam etme, çok kanallı ses ve kumanda işlevlerini sınamak gerekiyor.
 - Eski ayrı paket içindeki yerel kayıtlar Android uygulama izolasyonu nedeniyle kendiliğinden taşınmaz.
 - Film kimliği bulunması Türkçe ses varlığını garanti etmez. Ad/yıl sorgusu çevrimiçi hizmete ihtiyaç duyabilir.
@@ -42,13 +44,16 @@ Ana dal: değiştirilmedi.
 - Eski yerel test sonuçları: denetim/check3.log, buildden/dbtest/out.log
 - Önce bu dosyayı ve cihaz test sonuçlarını oku. Başarılı derleme ve testleri sebepsizce tekrarlama. Ana dalı değiştirme.
 
-## Sıradaki öncelik — gerçek cihazlarda Listelerim eşitlemesi
+## Gerçek cihazlarda Listelerim eşitlemesi — TAMAMLANDI (1 Ocak 2027)
 
-- Durum: cihaz testi bekliyor. 31 Aralık 2026 tarihinde ADB kontrolünde bağlı Android cihazı bulunmadı.
-- Önceki başarılı derleme ve otomatik testler tekrar çalıştırılmadı. Kaynak kodda değişiklik yapılmadı.
-- Telefon ve TV'de Arc Denetim'i aynı hesap ve aynı profille aç. Telefonda bir deneme kategorisi oluştur ve erişim iznin bulunan bir içerik kaydı ekle. TV'de Listelerim > Eşitle'yi seç. Kategori ve kaydın geldiğini doğrula.
-- Kullanıcıdan beklenen sonuç: TV'de kategori ve kayıt görünüyor mu, eşitleme durumu hangi mesajı gösteriyor?
-- Test sonuçlanmadan diğer görev başlatılmayacak. Başarısız olursa ilgili eşitleme hatası incelenecek.
+- Kullanıcı, yeni test APK'sını gerçek telefon ve Android TV üzerinde test etti. Aynı hesapla giriş ve bildirilen tüm eşitleme senaryoları başarılı.
+- Aynı hesapla giriş: başarılı.
+- Film ve dizi ekleme eşitlemesi: başarılı.
+- Listeden silme eşitlemesi: başarılı.
+- Kategori oluşturma eşitlemesi: başarılı.
+- Kategoriden film silme eşitlemesi: başarılı.
+- Sonuç: 5/5 kullanıcı tarafından bildirilen senaryo başarılı. Önceki cihaz testi bekleme durumu kapatıldı. Test kapsamı dışında kalan davranışlar için ek doğrulama iddiası yoktur.
+- Çalışan liste eşitleme kodu ve diğer uygulama kaynakları korundu. Önceki testler tekrarlanmadı; yeni APK derlenmedi. Kullanıcı talimatıyla sonraki görev başlatılmadı.
 
 ## APK indirme engeli
 
@@ -293,3 +298,10 @@ Bu aşama yalnız inceleme ve çözüm planıdır. Kaynak kodu, workflow veya AP
 - Actions koşusu https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53150679867 ; job 164589042488. Kontrat, kaynak hazırlığı, :app:testFullDebugUnitTest (ArcDubWaitTest, ArcShelfSyncTest), mergeDexFullDebug, lintVitalFullDebug, assembleFullDebug, APK ZIP bütünlüğü, paket ve ABI doğrulamaları, artifact yüklemesi başarılı. Derleme hatası nedeniyle kaynak düzeltmesi gerekmedi.
 - Artifact: Arc-Denetim, APK dosyası Arc-Denetim.apk, paket kimliği com.nuvio.tv.test.denetim (AAPT günlükte doğrulandı), ARM64/ARMv7 destekleri doğrulandı. APK 272843666 byte (272,84 MB / 260,20 MiB); ZIP artifact 272843810 byte. Artifact ID 18406892287, expired=false, sona erme 8 Ocak 2027 17:40 Türkiye saati. İndirme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53150679867/artifacts/18406892287 . Artifact SHA-256 49f6b40dda17df08b9e9f24dab00edf5abac5dd2ca3c7089155ab0b615c41c3f (ZIP, APK değil). Metadata ve yükleme günlüğü doğrulandı; kullanıcının oturumundan indirme/kurulum ve gerçek telefon-TV senkronu henüz denenmedi.
 - APK cihazlara otomatik kurulmadı. Farklı paket kimlikli ana uygulamanın üzerine yazmaz; aynı test kimliğine sahip eski APK normal güncelleme olabilir. Liste düzeltmesi dahil gerçek bileşenler birlikte derlendi, cihazda işlevlerin doğrulanması ayrı kalır. CC0 katalog entegrasyonu askıda, İzlelan HTTP 302 ve PowerSinema dil doğrulaması beklemede. Yeni özellik veya sonraki görev başlatılmadı.
+
+## Listelerim gerçek telefon ve Android TV doğrulaması — 1 Ocak 2027
+
+- Doğrulanan test APK: Actions 53150679867, build commit eaa8078dd608574b656f185d720352312f2b0198, artifact 18406892287 (önceki kayıt). Kullanıcının gerçek cihaz geri bildirimi esas alındı; bu tur bağımsız cihaz testi yapılmadı.
+- 5/5 başarılı: aynı hesapla giriş, film ve dizi ekleme eşitlemesi, listeden silme eşitlemesi, kategori oluşturma eşitlemesi, kategoriden film silme eşitlemesi.
+- **Listelerim eşitlemesi görevi gerçek cihaz testleri kapsamında TAMAMLANDI.** ArcListRequestGate, ArcShelfSync ve çalışan liste eşitleme kaynakları değiştirilmedi.
+- Yalnız PROJECT_STATUS.md güncellendi. Önceki test/derlemeler tekrarlanmadı, yeni APK derlemesi tetiklenmedi; kayıt için [skip ci] kullanıldı. Ana dal değiştirilmedi. Diğer bekleyen görevlerin durumu korunuyor; sıradaki görev kullanıcı talimatı olmadan başlatılmayacak.
