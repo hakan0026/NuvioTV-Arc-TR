@@ -73,7 +73,9 @@ jobs:
                       lines.append(line[10:] if line else "")
                   if not lines: raise SystemExit("Missing source script: "+name)
                   print("Generating sources:",name,flush=True)
-                  subprocess.run(["bash","-e","-o","pipefail","-c","\n".join(lines)],env=env,check=True)
+                  script = pathlib.Path(temp,"prepare.sh")
+                  script.write_text("\n".join(lines)+"\n")
+                  subprocess.run(["bash","-e","-o","pipefail",str(script)],env=env,check=True)
           COMPILE_PREP
       - name: Android SDK and required native dependencies
         shell: bash
