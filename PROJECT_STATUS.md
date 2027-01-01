@@ -1,11 +1,11 @@
 # Arc Denetim — proje durumu
 
-Son güncelleme: 1 Ocak 2027
+Son güncelleme: 2 Ocak 2027
 Test dalı: `arc-denetim-test`
 Temel commit: `00cc089f35bf10296407ea07d011d945f2dce501`
 Ana dal: değiştirilmedi.
 
-**Güncel durum:** Listelerim telefon–TV eşitlemesi (5/5 gerçek cihaz senaryosu) tamamlandı. Android metadata doğrulama düzeltmeleri, bağımsız dizi/çizgi dizi indeksinin 48 kontrolü ve yerel kütüphane entegrasyonunun 34 kontrolü tamamlandı; gerçek Android derleme uyumluluğu doğrulandı. Yeni tam FullDebug test APK'sı oluşturuldu, 31/31 DEX işareti, mevcut test paket adı ve ARM64/ARMv7 doğrulandı. **Son gerçek cihaz geri bildirimi:** harici ses 3003 ve senkron sorunları sürüyor; referans uygulama statik karşılaştırması tamamlandı, kesin cihaz kök nedeni ve yeni teknik değişiklik onayı bekleniyor. Güncel APK bağlantısı son bölümde. Önceki kayıtlar tarihsel sonuçlardır; yeni görev otomatik başlatılmadı.
+**Güncel durum:** Listelerim telefon–TV eşitlemesi (5/5 gerçek cihaz senaryosu) tamamlandı. Android metadata doğrulama düzeltmeleri, bağımsız dizi/çizgi dizi indeksinin 48 kontrolü ve yerel kütüphane entegrasyonunun 34 kontrolü tamamlandı; gerçek Android derleme uyumluluğu doğrulandı. Yeni tam FullDebug test APK'sı oluşturuldu, 31/31 DEX işareti, mevcut test paket adı ve ARM64/ARMv7 doğrulandı. **Son gerçek cihaz geri bildirimi:** harici ses 3003 ve senkron sorunları sürüyor; referans karşılaştırması ve bağımsız yerel birleştirme prototipinin 28 çevrimdışı kontrolü tamamlandı; gerçek Android Media3 doğrulaması, kesin cihaz kök nedeni ve sonraki onay bekleniyor. Güncel APK bağlantısı son bölümde. Önceki kayıtlar tarihsel sonuçlardır; yeni görev otomatik başlatılmadı.
 
 ## Tamamlanan çalışmalar
 
@@ -457,3 +457,44 @@ Bu aşama yalnız inceleme ve çözüm planıdır. Kaynak kodu, workflow veya AP
 - Tek medya kaynağı mimarisi yalnız izole, yerel/sentetik prototip olarak daha sonra değerlendirilir: farklı süre/period, bozuk veya yanlış biçimli ses, seek edilemeyen ses, iptal ve ana video-ses izolasyonu regresyonları; hiçbir koşulda mevcut çalışan oynatıcıyı doğrudan değiştirme. Ağ erişim sağlayıcıları, dublaj kaynak izinleri, katalog/listeler ve metadata değiştirilmez.
 - 3003 için kullanıcı tarafından kopyalanmış başarısız denemenin gizlenmiş ayrıntı raporu (stage, codeName, neden sınıfı, kapsayıcı/codec/channel ve MIME, cihaz) ile tanı yapılmalı; video ve build logu yerine gerçek hata raporu gerekir.
 - Karar: Bu bir karşılaştırma ve tasarım önerisidir; hiçbir kod kopyalanmadı, çalıştırılmadı veya değiştirilmedi, yeni APK/derleme başlatılmadı. Bir sonraki aşamaya otomatik geçilmeyecek.
+
+
+## Bağımsız birleştirilmiş MediaSource prototipi — çevrimdışı test başarılı / Android doğrulaması bekliyor (2 Ocak 2027)
+
+**Kapsam:** Kullanıcı onayladığı izole prototip aşaması tamamlandı. `media-prototype/merged-local/` altında bağımsız özgün Python/FFmpeg test düzeneği, sonuç günlüğü, README ve ayrı Android library kaynakları eklendi. Ana Android uygulamasına, build recipe/CI workflow'una, oynatma motoruna, listeler, metadata, katalog, Türkçe doğrulama ve güvenlik kontrollerine bağlantı/değişiklik yapılmadı. APK derlemesi başlatılmadı. Bu aşama mevcut uygulamaya geçiş onayı değildir.
+
+### Lisans ve medya kapsamı
+
+- Mevcut ve referans upstream'in tam `b09202cd68fac93cf3b50b129e75018d3de302e1` commit'inin LICENSE dosyası aynı GPLv3 blob `e72bfddabc15be5718a7cc061ac10e47741d8219` olarak yeniden doğrulandı. Yüklenmiş iki overlay arşivinde LICENSE/COPYING/NOTICE yok; referans ayrı overlay checkout `e38f7805acc4c37b0a3c2decb96a9a5e993bf93f` LICENSE sorgusu 404. Yeniden kullanım izni doğrulanmadı. Referans kodu kopyalanmadı; özgün prototip mevcut GPLv3 koşulları kapsamında. Ayrı hak sahibinin izni olmadan referans overlay alınmayacak.
+- Yalnız özgün sentetik test deseni, kısa gürültü işaretleri ve yerel üretilmiş video/sesler kullanıldı. Kişisel medya koleksiyonu verilmedi; gerçek eser, yayın adresi, dış kaynak veya ağ erişimi kullanılmadı. Sentetik dosyalar depoya eklenmedi; script yeniden üretir.
+
+### Somut prototip
+
+- `fixture_probe.py`: 12 sn/25 fps yerel test deseni ve yedi ses işareti; `estimate()` sentetik işaretlerde sabit ofset ve hız oranını ayrı ölçer, eksik/belirsiz/tutarsız sonuçları reddeder. `prepare()` yerel FFmpeg atempo ile hız, bağımsız örnek kaydırma ile manuel gecikme, tam 12 sn ortak süreyi sağlar. Bu ön-işleme yöntemi çevrimdışıdır; canlı konuşma/film için genel otomatik eşleştirme veya realtime performans kanıtı değildir. Önceki ilk denemede tek filtre zincirinde pozitif manuel kaydırma beklenenden farklıydı; prototipte bağımsız PCM kaydırma ile düzeltildi, yeni testler geçti.
+- `android/src/main/java/org/arc/localprobe/Media3MergedFixture.java`: bağımsız aday adaptör, Media3 1.8.0; `startOriginal()`, `attachPrepared(Variant)`, `inspectPrepared()`, `chooseFixtureTrack()`, `rollback()`, `seek()/pause()/resume()/samplePosition()`. FileDataSource ve sabit sentetik dosya adlarıyla yalnız yerel progressive fixture; ağ bağlantısı, uzantı ekleme, katalog, arama veya dil etiketi değiştirme yok. `MergingMediaSource(false,false,...)` ile ana süreyi kısa ses nedeniyle kırpmama; preflight geçersizse kaynak/konum/oynatım durumuna dokunmama. Birleştirmeden sonraki hata orijinal kaynakta son ölçülen konuma geri dönüş dener, ama yeniden prepare/tampon gerekebilir. Birleşik hata her zaman dış sesten ayrıştırılamaz; kod/ad kaydedilir, URL/hesap/token kaydedilmez. Track override isteği ve seçildi durumu farklıdır, işitilebilir çıkış kanıtı değildir. Kapama listener'ı temizler; özel ExoPlayer'ı çağıran sahip serbest bırakmalıdır. `android/` yalnız bağımsız library; AGP 8.13.2, SDK 36, Java 17. Mevcut app modülü tarafından referanslanmaz.
+- Android'in resmi Media3 API'si eşit period sayısının gereğini ve clipDurations=true ise en kısa süreye kırpmayı belirtir (https://developer.android.com/reference/androidx/media3/exoplayer/source/MergingMediaSource). Bu nedenle eş süre preflight ve kırpmama kararı verildi. HLS/DASH ve canlı medyalar aday adaptör kapsamı dışında; geçerli yapıların Media3 davranışı bu testte doğrulanmadı.
+
+### Test kanıtı
+
+`media-prototype/merged-local/RESULTS.txt`: **28/28 yeni kontrol geçti** (23 dosya/ölçüm/koruma koşulu + 5 deterministik transport-model koşulu). FFmpeg 7.1.6, Python 3.12.16. Eski metadata/Android testleri tekrarlanmadı.
+
+| Alan | Sonuç | Kanıt türü |
+|---|---|---|
+| Otomatik sabit ofset + zaman kayması | Beklenen 300 ms ve 1,04; ölçülen 295,865 ms ve 1,04034160; fit en büyük artık 4,4 ms | Üretilmiş gerçek PCM, 10 ms enerji kutuları |
+| Sabit ofset (hız farkı yok) / yetersiz veya tutarsız işaret | Ayrı ölçüm ve red başarılı | Gerçek yerel PCM |
+| Hizalı ses, +150/−150 ms elle ayar | Her üçünde işaret konumu üst hata 20 ms; 12 sn süre | Gerçek decode, çevrimdışı atempo/PCM |
+| Ortak zaman çizelgesi | H.264 video ve iki ses parçası MKV; 300/300 video kare hash'i orijinalle aynı; tam süre korunuyor | Gerçek FFmpeg mux/decode, Media3 MergingMediaSource çalıştırması DEĞİL |
+| İleri/geri sarma | 8 → 2 → 6 sn gerçek dosya decode, hedef kare dizisi ve dış ses decode | Offline dosya seek |
+| Duraklatma, devam, konum saklama, geri dönüş | 5 model kontrolü; geçersiz aday eski oynatımı değiştirmiyor, hata sonrası konum/oynatma talebi korunuyor | Deterministik model, gerçek player/hardware değil |
+| Kısa/bozuk aday, sınır dışı hız | Ön kontrol/decoder reddi; orijinal dosya değişmedi, 300 kare yeniden aynı | Gerçek dosya ve prototip politika; gerçek cihazda kesinti ölçülmedi |
+| AAC stereo | 2 kanal doğrulandı ve decode | FFmpeg |
+| AC-3, E-AC-3 | Her biri 6 kanal doğrulandı ve decode | FFmpeg |
+| FLAC 7.1 | 8 kanal doğrulandı ve decode | FFmpeg |
+
+**3003:** Sentetik biçimsiz .m4a gerçek FFmpeg decoder tarafından reddedildi. Android Media3 kodu alınamadı; 3003 yeniden üretildi denilemez. 3003 Media3'te desteklenmeyen kapsayıcı/özellik hatasıdır (https://developer.android.com/reference/androidx/media3/common/PlaybackException). Yerel bozuk fixture'ın gerçek Android'de 3001/3003/başka bir kod olup olmadığı ancak runtime testinde belirlenebilir. Geçersiz adayın önceden reddedilmesi ve ana medya dosyasının değişmemesi kanıtlandı; birleştirmeden sonraki hata anında gerçek ana videonun kesintisiz devamı kanıtlanmadı.
+
+### Mevcut mimariye göre karar
+
+- Mevcut iki ExoPlayer: dış kaynak hatasını ayrı oynatıcıya izole etme ve güvenli orijinal ses dönüşü avantajı, fakat iki saat/hizalama yönetimi var. Prototipte tek Media3 MergingMediaSource aday adaptörü ve aynı zaman çizelgesine hazırlanmış yerel ses, saat ayrımını azaltabilir; uygulama içinde başarı, performans veya kesintisiz fallback henüz ispatlanmadı. Offline MKV testini Android birleştirme testi sayma.
+- Bu ortamda gerçek Android SDK/Gradle/ADB/emülatör yok. Android adapter kaynakları derlenmedi/çalıştırılmadı; resmi API imzaları kontrol edildi. README bağımsız library compile-only komutu ve gerçek cihaz kabul planını içerir. Yeni Android APK oluşturulmadı. 5.1/7.1 Android cihaz decoder/passthrough, gerçek pause/resume, seek, ilk bakım/çıkış, post-merge hata sırasında kesinti ve Media3 3003 **bekliyor**. Önce izinli sentetik local fixture ile ayrı Android runtime testi gerekir; mimari değişikliğe/integrasyona geçilmesin.
+- Yalnız prototip ve durum kaydı kaydedildi. Kullanıcı onayı olmadan başka görev veya tam APK başlatılmayacak.

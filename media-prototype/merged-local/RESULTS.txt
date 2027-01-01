@@ -1,0 +1,33 @@
+PASS real PCM fixed offset + drift estimated
+PASS missing/ambiguous event series rejected
+PASS inconsistent timing rejected
+PASS pure fixed offset independent of drift
+PASS real decoded aligned events within 80 ms
+PASS manual +150 ms changes real audio events
+PASS manual -150 ms changes real audio events
+PASS prepared exact common duration
+PASS shared timestamp container has video and two audio tracks
+PASS merged external events on common timeline
+PASS single shared container duration preserved
+PASS all decoded video frames unchanged by offline merge
+PASS real file forward/back seek decode at 8s
+PASS real file forward/back seek decode at 2s
+PASS real file forward/back seek decode at 6s
+PASS attach preserves current position/state (model)
+PASS forward/back seek and pause freeze (model)
+PASS resume from paused position (model)
+PASS post-attach failure restores original state (model, no gap claim)
+PASS short candidate detected before merge
+PASS out-of-budget speed rejected before output
+PASS invalid format rejected by real decoder (not Android 3003)
+PASS preflight failure leaves original playing (model)
+PASS original media unchanged and decodes after rejection
+PASS aac 2ch real decoder
+PASS ac3 6ch real decoder
+PASS eac3 6ch real decoder
+PASS flac 8ch real decoder
+MAX_EVENT_ERROR auto: 20.0ms (10ms bins)
+MAX_EVENT_ERROR manual late: 20.0ms (10ms bins)
+MAX_EVENT_ERROR manual early: 20.0ms (10ms bins)
+FIT delay=0.295865s speed=1.04034160 residual=4.4ms
+TOTAL 28; Media3 Android runtime NOT executed
