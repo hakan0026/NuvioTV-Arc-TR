@@ -5273,6 +5273,166 @@ jobs:
           policy.write_text("package com.nuvio.tv.ui.screens.player;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\npublic final class ArcSearchStatus {\n    private ArcSearchStatus() {}\n    public static final long MAX_WAIT_MS = 150000L;\n\n    public static String finish(String details, String terminal) {\n        List<String> rows = new ArrayList<>();\n        for (String line : details.split(\"\\\\r?\\\\n\")) {\n            if (line.trim().isEmpty()) continue;\n            int separator = line.lastIndexOf(\" · \");\n            if (separator >= 0) {\n                String status = line.substring(separator + 3).trim();\n                if (status.equals(\"Aranıyor\") || status.equals(\"Kimlik bekleniyor\")) {\n                    line = line.substring(0, separator + 3) + terminal;\n                }\n            }\n            rows.add(line);\n        }\n        return String.join(\"\\n\", rows);\n    }\n}\n")
           SEARCH_STATUS_PATCH
 
+      - name: Android metadata validation and diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'ARC_METADATA_VALIDATION'
+          from pathlib import Path
+          root = Path("app/src/main/java/com/nuvio/tv")
+          repo = root / "data/repository"
+          player = root / "ui/screens/player"
+          def swap(text, old, new):
+              if text.count(old) != 1:
+                  raise SystemExit("Metadata patch anchor mismatch: " + old[:100])
+              return text.replace(old, new, 1)
+          def edit(path, pairs):
+              text = path.read_text()
+              for old, new in pairs:
+                  text = swap(text, old, new)
+              path.write_text(text)
+          
+          identity = repo / "ArcIdentity.java"
+          code = identity.read_text()
+          code = swap(code, '    private ArcIdentity() {}', '''    private ArcIdentity() {}
+              public static final String IDENTITY_NOT_FOUND = "İçerik kimliği bulunamadı";
+              public static final String EPISODE_MISMATCH = "Bölüm kimliği uyuşmuyor";
+              public static final String NO_SUITABLE_AUDIO = "Uygun ses bulunamadı";
+              public static boolean ordinals(Integer season, Integer episode) {
+                  return season != null && episode != null && season >= 0 && season <= 9999
+                      && episode >= 1 && episode <= 9999;
+              }
+              public static boolean imdb(String value) {
+                  return value != null && value.matches("tt[0-9]{7,9}")
+                      && !"tt0000000".equals(value) && (value.length() == 9 || value.charAt(2) != '0');
+              }
+              private static final java.util.regex.Pattern SUFFIX =
+                  java.util.regex.Pattern.compile("[:/]([0-9]{1,8})[:/]([0-9]{1,8})$");
+              private static java.util.regex.Matcher suffix(String value) {
+                  return SUFFIX.matcher(value == null ? "" : value.trim());
+              }
+              private static boolean typedSeries(String value) {
+                  return value != null && value.trim().toLowerCase(Locale.ROOT)
+                      .matches("^(?:(?:series|tv|show):|tmdb:(?:series|tv|show):).*");
+              }
+              private static String parentId(String value) {
+                  return suffix(value).find() ? null : normalize(value,true);
+              }
+              public static boolean invalidExternal(String value, boolean series) {
+                  if (value == null) return false;
+                  String v = value.trim().toLowerCase(Locale.ROOT)
+                      .replaceFirst("^(?:movie|series|tv|show):","");
+                  return (v.startsWith("tt") || v.startsWith("imdb:") || v.startsWith("tmdb:")
+                      || v.matches("[+-]?[0-9]+(?:[:/].*)?")) && normalize(value,series) == null;
+              }
+              // Names and opaque IDs are not proof of external series identity.
+              public static String episodeStatus(String video, String parent, Integer season, Integer episode) {
+                  if (!ordinals(season,episode)) return EPISODE_MISMATCH;
+                  java.util.regex.Matcher m = suffix(video);
+                  boolean compound = m.find();
+                  if (compound && (Integer.parseInt(m.group(1)) != season || Integer.parseInt(m.group(2)) != episode))
+                      return EPISODE_MISMATCH;
+                  String v = normalize(video,true), p = parentId(parent);
+                  if (v == null || invalidExternal(parent,true) || suffix(parent).find()) return IDENTITY_NOT_FOUND;
+                  if (p != null && (compound || typedSeries(video)) && !p.equals(v)) return EPISODE_MISMATCH;
+                  if (p == null && !compound && !typedSeries(video)) return IDENTITY_NOT_FOUND;
+                  return null;
+              }
+              public static String episodeKey(String video, String parent, Integer season, Integer episode) {
+                  if (episodeStatus(video,parent,season,episode) != null) return null;
+                  String p = parentId(parent);
+                  String v = p == null ? normalize(video,true) : p;
+                  return (v.startsWith("tt") ? v : "tmdb:" + v) + ":" + season + ":" + episode;
+              }''')
+          code = swap(code, '        if (series) id=id.replaceFirst("[:/][0-9]{1,8}[:/][0-9]{1,8}$","");', '''        if (series) {
+                      java.util.regex.Matcher m = suffix(id);
+                      if (m.find()) {
+                          if (!ordinals(Integer.parseInt(m.group(1)),Integer.parseInt(m.group(2)))) return null;
+                          id = id.substring(0,m.start());
+                      }
+                  }''')
+          start = code.index('        return id.matches("tt[0-9]{7,9}")')
+          end = code.index('\n    }',start)
+          code = code[:start] + '        return imdb(id) ? id : null;' + code[end:]
+          code = swap(code, '''        if (tv && b!=null && (a==null || a.startsWith("tt"))) return b;
+                  if (a!=null) return a;''', '''        if (tv) {
+                      if (invalidExternal(primary,true) || invalidExternal(parent,true) || suffix(parent).find()) return null;
+                      String seriesParent = parentId(parent);
+                      boolean explicitSeries = suffix(primary).find() || typedSeries(primary);
+                      if (seriesParent != null) {
+                          if (explicitSeries && a != null && !seriesParent.equals(a)) return null;
+                          return seriesParent;
+                      }
+                      if (explicitSeries) return a;
+                      return c != null && c.startsWith("tt") && !suffix(metadata).find() ? c : null;
+                  }
+                  if (a!=null) return a;''')
+          code = swap(code, 'expected!=null && expected.startsWith("tt") && expected.equals(received)', 'imdb(expected) && expected.equals(received)')
+          identity.write_text(code)
+          choice = player / "ArcDubChoice.java"
+          code = choice.read_text()
+          code = swap(code, 'import java.util.Locale;', 'import java.util.Locale;\nimport com.nuvio.tv.data.repository.ArcIdentity;')
+          code = swap(code, 'season != null && episode != null && season >= 0 && episode > 0', 'ArcIdentity.ordinals(season,episode)')
+          start = code.index('        if (season < 0 || episode <= 0 || video == null) return null;',code.index('public static String episodeId'))
+          end = code.index('\n    }',start)
+          code = code[:start] + '        return ArcIdentity.episodeKey(video,parent,season,episode);' + code[end:]
+          choice.write_text(code)
+          edit(repo / "ArcYear.java", [
+              ('!next.matches("tt[0-9]{7,9}")', '!ArcIdentity.imdb(next)'),
+              ('imdb.add(path.split("/")[4]);', '{ String id=path.split("/")[4]; if(!ArcIdentity.imdb(id)) return null; imdb.add(id); }')
+          ])
+          edit(repo / "ArcMovieIds.java", [
+              ('if (id.matches("tt[0-9]{7,9}[:/][0-9]+[:/][0-9]+")) id = id.split("[:/]", 2)[0];',
+               'if (id.matches("tt[0-9]{7,9}[:/][0-9]+[:/][0-9]+")) {\n                    String root = ArcIdentity.normalize(id,true);\n                    if (root == null) return "";\n                    id = root;\n                }'),
+              ('return Math.max(0,read(a,mid*8+4));',
+               '{ int value = read(a,mid*8+4); return value > 0 && value <= 999999999 ? value : 0; }')
+          ])
+          # The existing keyed report uses these fixed strings, never raw IDs or URLs.
+          edit(player / "ArcDubLab.kt", [
+              ('''    if (!valid()) return emptyList()
+              val movie = req.type == "movie"''', '''    if (req.type != "movie" && requestValid() && !owner.isInBackground && !owner.isReleasingPlayer &&
+                  owner._exoPlayer === player && profile == owner.profileId &&
+                  token == owner.currentSourceRequestKey() && main == owner.currentStreamUrl) {
+                  val problem = com.nuvio.tv.data.repository.ArcIdentity.episodeStatus(
+                      req.videoId,owner.contentId,req.season,req.episode)
+                  if (problem != null) {
+                      lab.scanStatus(token,problem)
+                      lab.scanDetail(token,"Metadata · " + problem)
+                      return emptyList()
+                  }
+              }
+              if (!valid()) return emptyList()
+              val movie = req.type == "movie"'''),
+              ('''    if (id.isNullOrBlank()) {
+                  lab.scanStatus(token,"Bölüm kimliği uyuşmuyor")''', '''    if (id.isNullOrBlank() || (movie && com.nuvio.tv.data.repository.ArcIdentity.invalidExternal(id,false))) {
+                  lab.scanStatus(token,com.nuvio.tv.data.repository.ArcIdentity.IDENTITY_NOT_FOUND)
+                  lab.scanDetail(token,"Metadata · " + com.nuvio.tv.data.repository.ArcIdentity.IDENTITY_NOT_FOUND)'''),
+              ('''detail.values.any { it == "Kimlik eksik · Taranamadı" } ->
+                      detail["Kimlik"] ?: "Kimlik eksik · Tarama yapılamadı"''', '''detail.values.any { it == "Kimlik eksik · Taranamadı" } ->
+                      if (movie) detail["Kimlik"] ?: "Kimlik eksik · Tarama yapılamadı"
+                      else com.nuvio.tv.data.repository.ArcIdentity.IDENTITY_NOT_FOUND +
+                          (detail["Kimlik"]?.let { " · " + it } ?: "")'''),
+              ('''else -> "Tanımlı kaynaklarda uygun dublaj bulunamadı"''', '''!movie && detail["Kimlik"]?.contains(" · TMDB ") != true ->
+                      "Kimlik doğrulanamadı · Ses durumu bilinmiyor"
+                  !movie -> com.nuvio.tv.data.repository.ArcIdentity.NO_SUITABLE_AUDIO
+                  else -> "Tanımlı kaynaklarda uygun dublaj bulunamadı"'''),
+              ('''        if (!eligible()) return note("Dizinin sezon ve bölüm bilgisi eksik")''', '''        if (!eligible()) {
+                      val label = com.nuvio.tv.data.repository.ArcIdentity.EPISODE_MISMATCH
+                      owner.currentSourceRequestKey()?.let { scanStatus(it,label); scanDetail(it,"Metadata · " + label) }
+                      return note(label)
+                  }'''),
+              ('''scanReport().ifBlank { "Bu bölüm için ses bağlantısı yok" }''', '''scanReport().ifBlank { "Metadata doğrulanamadı · Ses durumu bilinmiyor" }''')
+          ])
+          edit(repo / "ArcResolve.kt", [
+              ('val local = ArcLookup.movie(context,key)\n', 'val local = ArcIdentity.number(ArcLookup.movie(context,key))\n')
+          ])
+          
+          regression = Path("app/src/test/java/com/nuvio/tv/ui/screens/player/ArcMetadataRegressionTest.java")
+          regression.parent.mkdir(parents=True,exist_ok=True)
+          if regression.exists(): raise SystemExit("Metadata regression test already exists")
+          regression.write_text("package com.nuvio.tv.ui.screens.player;\nimport com.nuvio.tv.data.repository.ArcIdentity;\nimport com.nuvio.tv.data.repository.ArcYear;\nimport com.nuvio.tv.data.repository.ArcMovieIds;\nimport java.io.*;\nimport java.nio.charset.StandardCharsets;\nimport java.util.zip.GZIPOutputStream;\npublic class ArcMetadataRegressionTest {\n    private static int n;\n    private static void check(String name, boolean ok) {\n        if (!ok) throw new AssertionError(name);\n        n++;\n        System.out.println(\"PASS \" + name);\n    }\n    private static String find(String input,String... titles) throws Exception {\n        ByteArrayOutputStream bytes = new ByteArrayOutputStream();\n        try (GZIPOutputStream gz = new GZIPOutputStream(bytes)) {\n            gz.write(input.getBytes(StandardCharsets.UTF_8));\n        }\n        return ArcYear.find(new ByteArrayInputStream(bytes.toByteArray()),titles);\n    }\n    @org.junit.Test public void metadataValidation() throws Exception { main(new String[0]); }\n    public static void main(String[] args) throws Exception {\n        n=0;\n        check(\"zero IMDb in year index rejected\",find(\"isik vadisi\\ttt0000000\\n\",\"Işık Vadisi\")==null);\n        check(\"noncanonical IMDb in year index rejected\",find(\"isik vadisi\\ttt01234567\\n\",\"Işık Vadisi\")==null);\n        check(\"malformed link identifier rejected\",ArcYear.fromLinks(new String[]{\"https://www.imdb.com/title/tt0000000/\"},false)==null);\n        check(\"invalid exact identity rejected\",ArcIdentity.exact(\"tt0000000\",\"tt0000000\",\"42\")==null);\n        check(\"season upper bound\",!ArcDubChoice.supported(\"tv\",10000,1));\n        check(\"episode upper bound\",!ArcDubChoice.supported(\"series\",1,10000));\n        check(\"special and max values\",ArcIdentity.ordinals(0,1)&&ArcIdentity.ordinals(9999,9999));\n        check(\"component range enforcement\",ArcIdentity.normalize(\"tmdb:tv:99:10000:1\",true)==null);\n        check(\"episode zero in compound rejected\",ArcIdentity.normalize(\"tt9891001:0:0\",true)==null);\n        check(\"untyped episode alone not series\",ArcIdentity.choose(true,\"tmdb:9891002\",null,null)==null);\n        check(\"parent wins standalone numeric episode\",\"9891001\".equals(ArcIdentity.choose(true,\"tmdb:9891002\",\"tmdb:tv:9891001\",null)));\n        check(\"standalone numeric is not used as series\",\"tmdb:9891001:0:1\".equals(ArcDubChoice.episodeId(\"tmdb:9891002\",\"tmdb:tv:9891001\",0,1)));\n        check(\"conflicting compound root rejected\",ArcDubChoice.episodeId(\"tmdb:9891002:1:1\",\"tmdb:tv:9891001\",1,1)==null);\n        check(\"opaque not external\",ArcDubChoice.episodeId(\"synthetic-opaque\",null,1,1)==null);\n        check(\"invalid TMDB with valid parent rejected\",ArcDubChoice.episodeId(\"tmdb:0\",\"tmdb:tv:9891001\",1,1)==null);\n        check(\"invalid IMDb with valid parent rejected\",ArcDubChoice.episodeId(\"tt0000000\",\"tt9891001\",1,1)==null);\n        check(\"typed root preserved\",\"tmdb:9891001:2:5\".equals(ArcDubChoice.episodeId(\"tmdb:tv:9891001\",null,2,5)));\n        check(\"explicit episode namespace rejected\",ArcDubChoice.episodeId(\"tmdb:episode:9891002\",null,1,1)==null);\n        check(\"diagnostic mismatch\",ArcIdentity.EPISODE_MISMATCH.equals(ArcIdentity.episodeStatus(\"tt9891001:1:2\",\"tt9891001\",1,1)));\n        check(\"diagnostic missing\",ArcIdentity.IDENTITY_NOT_FOUND.equals(ArcIdentity.episodeStatus(\"tmdb:0\",null,1,1)));\n        check(\"valid episode has no failure diagnosis\",ArcIdentity.episodeStatus(\"tt9891001:0:1\",\"tt9891001\",0,1)==null);\n        String catalog=\"isik vadisi\\ttt9891001\\nvalley of light\\ttt9891001\\n\";\n        check(\"Turkish and original aliases with strict reader\",\"tt9891001\".equals(find(catalog,\"Işık Vadisi\"))&&\"tt9891001\".equals(find(catalog,\"Valley of Light\")));\n        check(\"unchanged valid movie identity\",\"tt9891001\".equals(ArcIdentity.choose(false,\"movie:imdb:tt9891001\",null,null)));\n        check(\"invalid compound rejected by index\",ArcMovieIds.key(\"series\",\"tt9891001:10000:1\")==0);\n        check(\"zero episode rejected by index\",ArcMovieIds.key(\"series\",\"tt9891001:1:0\")==0);\n        check(\"valid special episode index preserved\",ArcMovieIds.key(\"series\",\"tt9891001:0:1\")==1009891001);\n        byte[] badValue=java.nio.ByteBuffer.allocate(8).putInt(42).putInt(1000000000).array();\n        check(\"out of range stored TMDB rejected\",ArcMovieIds.lookup(badValue,42)==0);\n        System.out.println(\"TOTAL \"+n);\n    }\n}\n")
+          ARC_METADATA_VALIDATION
+
       - name: Verify Usenet Android sidecars
         run: |
           python3 -m unittest discover -s tests -p 'usenet_prebuilts_test.py'
@@ -5282,7 +5442,7 @@ jobs:
       # Run memory-intensive prerequisites before starting a fresh packaging JVM.
       - name: Prepare DEX and run Android lint
         run: |
-          ./gradlew -PnuvioAppIdSuffix=.denetim --no-daemon --max-workers=2 :app:testFullDebugUnitTest --tests '*ArcDubWaitTest' --tests '*ArcShelfSyncTest' --stacktrace
+          ./gradlew -PnuvioAppIdSuffix=.denetim --no-daemon --max-workers=2 :app:testFullDebugUnitTest --tests '*ArcDubWaitTest' --tests '*ArcShelfSyncTest' --tests '*ArcMetadataRegressionTest' --stacktrace
           ./gradlew -PnuvioAppIdSuffix=.denetim --no-daemon --max-workers=2 \
             :app:mergeDexFullDebug :app:lintVitalFullDebug --stacktrace
 
