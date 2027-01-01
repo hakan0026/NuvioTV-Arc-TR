@@ -34,7 +34,7 @@ jobs:
           python3 - <<'COMPILE_PREP'
           import hashlib, os, pathlib, re, subprocess, tempfile
           recipe = pathlib.Path(".github/workflows/dublaj-denetim.yml").read_bytes()
-          expected = "95415220cb781f8a67919b20769c7fe013f11470"
+          expected = "d7d0cb5dd3529f4d4697d0eb22ef80a32ccebbde"
           actual = hashlib.sha1(b"blob " + str(len(recipe)).encode() + b"\0" + recipe).hexdigest()
           if actual != expected: raise SystemExit("Unexpected APK source recipe; review before compiling")
           # Execute ONLY the existing source-generation steps, not build or publication steps.
