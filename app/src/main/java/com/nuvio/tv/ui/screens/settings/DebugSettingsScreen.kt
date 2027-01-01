@@ -58,6 +58,7 @@ fun DebugSettingsContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showErrorDialog by remember { mutableStateOf(false) }
+    val localMergeContext = androidx.compose.ui.platform.LocalContext.current
 
     Column(modifier = Modifier.fillMaxSize()) {
         Text(
@@ -86,6 +87,21 @@ fun DebugSettingsContent(
         ) {
             item(key = "device_ui_diagnostics") {
                 UiDiagnosticsSettingsRow()
+            }
+
+            if ((localMergeContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                item(key = "experimental_local_merged_audio") {
+                    DebugActionCard(
+                        title = "Deneysel yerel ses (MediaSource)",
+                        subtitle = "Yalnız paket içi sentetik video ve ses · mevcut oynatıcı değişmez",
+                        onClick = {
+                            val intent = android.content.Intent(
+                                localMergeContext, com.nuvio.tv.ui.screens.localmerge.LocalMergedAudioActivity::class.java
+                            )
+                            localMergeContext.startActivity(intent)
+                        }
+                    )
+                }
             }
 
             // ── Popup / Dialog Testing ──

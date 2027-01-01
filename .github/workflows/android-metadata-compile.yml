@@ -77,6 +77,17 @@ jobs:
                   script.write_text("\n".join(lines)+"\n")
                   subprocess.run(["bash","-e","-o","pipefail",str(script)],env=env,check=True)
           COMPILE_PREP
+      - name: New synthetic local-merge regression only
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/classes" "$tmp/assets"
+          python3 -m zipfile -e app/src/debug/assets/arc_local_merge/fixtures.zip "$tmp/assets"
+          src=app/src/main/java/com/nuvio/tv/ui/screens/localmerge
+          javac -d "$tmp/classes" "$src/LocalMergeSignal.java" "$src/LocalMergeTransaction.java" tests/local-merge/LocalMergeRegression.java
+          java -cp "$tmp/classes" com.nuvio.tv.ui.screens.localmerge.LocalMergeRegression "$tmp/assets"
       - name: Android SDK and required native dependencies
         shell: bash
         run: |
@@ -89,7 +100,7 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
-      - name: Compile FullDebug Kotlin and Java only (local library integration)
+      - name: Compile FullDebug Kotlin and Java only (local merged audio experiment)
         shell: bash
         run: |
           set -euo pipefail
