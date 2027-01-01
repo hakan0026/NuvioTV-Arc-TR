@@ -1,0 +1,34 @@
+{
+  "scope": "standalone read-only archive recovery, not Android integration",
+  "primary": {
+    "status": "verified_backup",
+    "archive": "CC0-bibliographic-checkpoint-1100-5228d7f9.zip",
+    "fallback_used": false,
+    "failures": [],
+    "snapshot": "5228d7f9ba54a51d58182cfcb82829747aeeb8fdc2a372699064cae768e57c26",
+    "counts": {
+      "episode": 0,
+      "movie": 1000,
+      "season": 0,
+      "tv": 100
+    },
+    "year_files": 126
+  },
+  "missing_candidate_simulation": {
+    "status": "verified_backup",
+    "archive": "CC0-bibliographic-checkpoint-755-90661959.zip",
+    "fallback_used": true,
+    "failures": [
+      "not-present-fixture.zip"
+    ],
+    "snapshot": "90661959397a507d23bed1f47541c581201f78647b472eeac9a6819750da3c9e",
+    "counts": {
+      "episode": 0,
+      "movie": 655,
+      "season": 0,
+      "tv": 100
+    },
+    "year_files": 124
+  },
+  "synthetic_tests_passed": 6
+}
