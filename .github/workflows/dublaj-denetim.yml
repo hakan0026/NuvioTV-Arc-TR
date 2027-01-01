@@ -4887,6 +4887,8 @@ jobs:
             grep -F "native-code:" "$RUNNER_TEMP/telefon-badging.txt" | grep -F "'$abi'"
           done
           cp "$apk" Arc-Denetim.apk
+          printf "Verified APK bytes: %s\n" "$(stat -c %s Arc-Denetim.apk)"
+          printf "**APK size (bytes):** %s\n" "$(stat -c %s Arc-Denetim.apk)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Telefon ve TV APK dosyasını yükle
         uses: actions/upload-artifact@v7
