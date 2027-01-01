@@ -43,10 +43,12 @@ internal fun UiDiagnosticsSettingsRow() {
     var report by remember { mutableStateOf<String?>(null) }
     var restoreFocus by remember { mutableStateOf(false) }
     fun capture() {
-        report = deviceUiDiagnosticReport(context, activityView, scale.percent, scale.reason) +
+        val deviceReport = deviceUiDiagnosticReport(context, activityView, scale.percent, scale.reason) +
             "\nVisual quality: ${quality.tier} / ${quality.reason}" +
             "\nLive glass: ${glass.liveBlur} / radius ${glass.blurRadiusDp} dp / input ${glass.inputScale}"
-        Log.i("NuvioUiDiagnostics", report.orEmpty())
+        Log.i("NuvioUiDiagnostics", deviceReport)
+        report = deviceReport + "\n\nYerel dizi metadata:\n" +
+            com.nuvio.tv.ui.screens.library.LocalSeriesMetadataDiagnostics.reportText()
     }
     fun dismiss() {
         report = null

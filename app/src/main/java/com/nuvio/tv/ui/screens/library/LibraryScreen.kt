@@ -422,6 +422,10 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,6 +454,14 @@ fun LibraryScreen(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 2.sp
                 )
+            }
+            if (viewMode != LibraryViewMode.Cloud) {
+                LocalSeriesMetadataLibraryAction(
+                    previews = if (viewMode == LibraryViewMode.Servers)
+                        serverShelves.orEmpty().flatMap { it.row?.items.orEmpty() }
+                    else emptyList()
+                )
+            }
             }
         }
 

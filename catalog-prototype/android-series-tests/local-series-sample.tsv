@@ -1,0 +1,9 @@
+ARC_LOCAL_SERIES_V1
+SERIES	illustration	ANIMATION	2014	tt9895101	81001	Forest of Light	Işık Vadisi	Işık Ormanı
+SERIES	station	SERIES	2014	tt9895102	81002	Quiet Station	Sessiz İstasyon	Işık Vadisi
+SEASON	illustration-0	illustration	0		81001
+SEASON	illustration-2	illustration	2		82002
+SEASON	station-1	station	1		83001
+EPISODE	illustration-01	illustration	illustration-0	1	tt9895300	81001
+EPISODE	illustration-25	illustration	illustration-2	5	tt9895305	84005
+EPISODE	station-11	station	station-1	1		85001
