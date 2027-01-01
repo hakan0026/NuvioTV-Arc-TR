@@ -5488,14 +5488,39 @@ jobs:
           "$buildtools" dump badging "$apk" > "$RUNNER_TEMP/telefon-badging.txt"
           grep -F "package: name='com.nuvio.tv.test.denetim'" "$RUNNER_TEMP/telefon-badging.txt"
           grep -F "launchable-activity:" "$RUNNER_TEMP/telefon-badging.txt"
+          grep -F "leanback-launchable-activity:" "$RUNNER_TEMP/telefon-badging.txt"
+          "$buildtools" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/telefon-manifest.txt"
+          python3 - "$RUNNER_TEMP/telefon-manifest.txt" <<'VERIFY_LOCAL_ACTIVITY'
+          import re, sys
+          lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+          matches = []
+          for i, line in enumerate(lines):
+              m = re.match(r"^(\s*)E: activity(?:\s|$)", line)
+              if not m:
+                  continue
+              indent = len(m.group(1))
+              attrs = []
+              for row in lines[i+1:]:
+                  if len(row)-len(row.lstrip()) <= indent or row.lstrip().startswith("E:"):
+                      break
+                  attrs.append(row)
+              if any("android:name" in x and ".ui.screens.localmerge.LocalMergedAudioActivity" in x for x in attrs):
+                  matches.append(attrs)
+          assert len(matches) == 1, "Experimental local activity missing or duplicated"
+          assert any("android:exported" in x and re.search(r"(?:=\(type 0x12\)0x0(?:\s|$)|=\"false\")", x) for x in matches[0]), "Experimental local activity not private"
+          print("Verified APK manifest: experimental local activity exists and exported=false")
+          VERIFY_LOCAL_ACTIVITY
           for abi in arm64-v8a armeabi-v7a; do
             grep -F "native-code:" "$RUNNER_TEMP/telefon-badging.txt" | grep -F "'$abi'"
           done
-          # Verify both the audio diagnostics and local series metadata in the packaged DEX tables and class definitions.
+          # Verify all existing DEX contracts and the new isolated local audio experiment.
           python3 - "$apk" <<'VERIFY_AUDIO_DIAGNOSTIC'
+          import hashlib
+          import io
           import re
           import struct
           import sys
+          import wave
           import zipfile
 
           expected = {
@@ -5530,12 +5555,39 @@ jobs:
               "ordinals": "Android ordinal validation method",
               "episodeStatus": "Android episode validation status method",
               "episodeKey": "Android episode key method",
+              "Lcom/nuvio/tv/ui/screens/settings/DebugSettingsScreenKt;": "debug settings class",
+              "Lcom/nuvio/tv/ui/screens/localmerge/LocalMergedAudioActivity;": "isolated local MediaSource activity class",
+              "Lcom/nuvio/tv/ui/screens/localmerge/LocalMergeSignal;": "synthetic shared-timeline signal class",
+              "Lcom/nuvio/tv/ui/screens/localmerge/LocalMergeTransaction;": "transactional rollback class",
+              "Lcom/nuvio/tv/ui/screens/player/ArcDubLab;": "existing two-player lab class",
+              "Lcom/nuvio/tv/ui/screens/player/ArcDubClock;": "existing audio clock class",
+              "Lcom/nuvio/tv/ui/screens/player/ArcDubMix;": "existing original-audio mix guard class",
+              "Landroidx/media3/exoplayer/source/MergingMediaSource;": "Media3 merging source descriptor",
+              "Deneysel yerel ses (MediaSource)": "experimental debug setting entry",
+              "Otomatik ölç ve dış sesi birleştir": "experimental automatic synchronization control",
+              "Gecikme −150 ms": "experimental manual negative delay control",
+              "Gecikme +150 ms": "experimental manual positive delay control",
+              "Bozuk ses ön kontrolü (sentetik)": "synthetic invalid-audio preflight control",
+              "Orijinal ses / deneyden vazgeç": "experimental original-audio recovery control",
+              "Duraklat": "experimental pause control",
+              "Devam et": "experimental resume control",
+              "arc_local_merge/fixtures.zip": "private synthetic fixture asset path",
           }
           required = {value.encode("utf-8"): label for value, label in expected.items()}
           seen = set()
           class_required = {value.encode("utf-8"): label for value, label in expected.items() if value.startswith("Lcom/nuvio/tv/") and value.endswith(";")}
           defined = set()
           with zipfile.ZipFile(sys.argv[1]) as archive:
+              asset = archive.read("assets/arc_local_merge/fixtures.zip")
+              assert hashlib.sha256(asset).hexdigest() == "3980c7b2094e20662c68600903f71c332447ec2eed2b19798cffebb1365253db", "Synthetic fixture archive differs from reviewed source"
+              with zipfile.ZipFile(io.BytesIO(asset)) as fixture:
+                  assert set(fixture.namelist()) == {"main.mp4", "reference.wav", "shifted.wav"} and fixture.testzip() is None
+                  assert fixture.read("main.mp4")[4:8] == b"ftyp", "Missing MP4 fixture header"
+                  for name in ("reference.wav", "shifted.wav"):
+                      with wave.open(io.BytesIO(fixture.read(name)), "rb") as wav:
+                          assert (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16000)
+                          assert 11 <= wav.getnframes() / wav.getframerate() <= 14
+              print("Verified APK asset: exact synthetic media ZIP, MP4 and 2 PCM WAV files")
               for member in archive.namelist():
                   if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", member):
                       continue
@@ -5576,9 +5628,10 @@ jobs:
           for label in sorted(seen):
               print("Verified APK DEX: " + label)
           VERIFY_AUDIO_DIAGNOSTIC
-          printf "**APK diagnostic DEX verification:** audio details, copy, history, 3003, local series/animation and typed episode metadata, title aliases, and library diagnostics verified.\n" >> "$GITHUB_STEP_SUMMARY"
+          printf "**APK diagnostic DEX verification:** existing diagnostics, two-player motor, local metadata and experimental MediaSource debug menu, auto/manual controls, private activity and exact synthetic media ZIP verified.\n" >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" Arc-Denetim.apk
           printf "Verified APK bytes: %s\n" "$(stat -c %s Arc-Denetim.apk)"
+          sha256sum Arc-Denetim.apk
           printf "**APK size (bytes):** %s\n" "$(stat -c %s Arc-Denetim.apk)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Telefon ve TV APK dosyasını yükle
