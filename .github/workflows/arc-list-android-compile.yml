@@ -1,0 +1,92 @@
+name: Arc list Android compile only
+on:
+  push:
+    branches: [arc-denetim-test]
+    paths:
+      - '.github/workflows/arc-list-android-compile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-list:
+    if: github.ref == 'refs/heads/arc-denetim-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Prepare list sources only
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          touch local.properties local.dev.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          source = Path(".github/workflows/dublaj-denetim.yml").read_bytes()
+          assert hashlib.sha1(b"blob " + str(len(source)).encode() + b"\0" + source).hexdigest() == "624eb33d21500e291a8cae836cce006b080e6527", "List source changed; review extraction before compiling"
+          lines = source.decode("utf-8").splitlines()
+          src = Path("app/src/main/java/com/nuvio/tv")
+          activity = src / "MainActivity.kt"
+          nav = src / "ui/navigation"
+          hero = src / "ui/screens/detail/HeroSection.kt"
+          shelf = src / "ui/lists/ArcLists.kt"
+          def change(p, a, b):
+              text = p.read_text()
+              if text.count(a) != 1:
+                  raise RuntimeError(f"Unexpected list patch anchor: {p}, {a[:80]}")
+              p.write_text(text.replace(a,b))
+          def create(p, data):
+              if p.exists():
+                  raise RuntimeError(f"Refusing overwrite: {p}")
+              p.parent.mkdir(parents=True,exist_ok=True)
+              p.write_text(data)
+          def block(first, last):
+              return "\n".join(line[10:] for line in lines[first-1:last]) + "\n"
+          # Same generated list Java and Compose sources as the existing workflow.
+          assert lines[973].endswith("<<'SHELF'") and lines[1074].strip()=="SHELF"
+          assert lines[1077].endswith("<<'LISTUI'") and lines[1360].strip()=="LISTUI"
+          create(shelf.with_name("ArcShelf.java"),block(975,1074))
+          create(shelf,block(1079,1360))
+          # Existing list-specific navigation, UI and sync patches only.
+          exec(compile(block(130,172), "list-navigation-patches", "exec"))
+          exec(compile(block(4583,4585), "list-sync-sources", "exec"))
+          # Exclude the unrelated catalog-pruning call from the combined activity patch.
+          patch = block(4705,4712)
+          prune = r'            LaunchedEffect(Unit) {\n                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {\n                    com.nuvio.tv.data.repository.ArcResolve.prune(applicationContext)\n                }\n            }\n'
+          assert patch.count(prune)==1
+          exec(compile(patch.replace(prune,""), "list-sync-callers", "exec"))
+          print("Prepared actual list sources and UI/DI call sites; no media/catalog generation.")
+          PY
+      - name: Guard against APK packaging and installation
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/arc-compile-only.gradle" <<'GRADLE'
+          gradle.taskGraph.whenReady { graph ->
+              graph.allTasks.each { task ->
+                  def n = task.name.toLowerCase(java.util.Locale.ROOT)
+                  if (n ==~ /^(assemble|bundle|install|uninstall|publish|package).*(debug|release)$/ || n.contains('apk')) {
+                      throw new GradleException("APK/task forbidden in compile-only verification: " + task.path)
+                  }
+              }
+          }
+          GRADLE
+      - name: Android Kotlin Java Hilt and KSP compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -PnuvioAppIdSuffix=.denetim --no-daemon --no-parallel --max-workers=2 \
+            -I "$RUNNER_TEMP/arc-compile-only.gradle" --console=plain --stacktrace \
+            :app:kspFullDebugKotlin :app:compileFullDebugKotlin \
+            :app:compileFullDebugJavaWithJavac :app:hiltJavaCompileFullDebug
