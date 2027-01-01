@@ -5202,6 +5202,44 @@ jobs:
           for abi in arm64-v8a armeabi-v7a; do
             grep -F "native-code:" "$RUNNER_TEMP/telefon-badging.txt" | grep -F "'$abi'"
           done
+          # Verify the diagnostic class and both exact menu labels in the packaged DEX string tables.
+          python3 - "$apk" <<'VERIFY_AUDIO_DIAGNOSTIC'
+          import re
+          import struct
+          import sys
+          import zipfile
+
+          expected = {
+              "Harici ses tanılama ayrıntıları": "diagnostic details menu",
+              "Tanılama raporunu kopyala": "diagnostic copy menu",
+              "Lcom/nuvio/tv/ui/screens/player/ArcAudioDiagnostic;": "diagnostic class",
+          }
+          required = {value.encode("utf-8"): label for value, label in expected.items()}
+          seen = set()
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              for member in archive.namelist():
+                  if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", member):
+                      continue
+                  data = archive.read(member)
+                  if not data.startswith(b"dex\n"):
+                      raise SystemExit("Invalid DEX header: " + member)
+                  count, offset = struct.unpack_from("<II", data, 56)
+                  for (string_offset,) in struct.iter_unpack("<I", data[offset:offset + count * 4]):
+                      cursor = string_offset
+                      while data[cursor] & 128:
+                          cursor += 1
+                      cursor += 1
+                      end = data.index(0, cursor)
+                      value = data[cursor:end]
+                      if value in required:
+                          seen.add(required[value])
+              missing = sorted(set(expected.values()) - seen)
+              if missing:
+                  raise SystemExit("Missing APK diagnostics: " + ", ".join(missing))
+          for label in sorted(seen):
+              print("Verified APK DEX: " + label)
+          VERIFY_AUDIO_DIAGNOSTIC
+          printf "**APK diagnostic DEX verification:** details, copy menu and diagnostic class verified.\n" >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" Arc-Denetim.apk
           printf "Verified APK bytes: %s\n" "$(stat -c %s Arc-Denetim.apk)"
           printf "**APK size (bytes):** %s\n" "$(stat -c %s Arc-Denetim.apk)" >> "$GITHUB_STEP_SUMMARY"
