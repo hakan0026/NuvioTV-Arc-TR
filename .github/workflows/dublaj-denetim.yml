@@ -268,7 +268,10 @@ jobs:
                  "internal var runtimeInternalPlayerEngineOverride: InternalPlayerEngine? = InternalPlayerEngine.EXOPLAYER")
           change(init, "            runtimeInternalPlayerEngineOverride = overrideInternalPlayerEngine\n", "            runtimeInternalPlayerEngineOverride = InternalPlayerEngine.EXOPLAYER\n")
           inject("PlayerRuntimeControllerInitialization", "                    override fun onPlayerError(error: PlaybackException) {", """
-                                  if (_exoPlayer === this@apply) com.nuvio.tv.ArcExoReport.playerError(error.errorCode)""")
+                                  if (_exoPlayer === this@apply) {
+                                      com.nuvio.tv.ArcExoReport.playerError(error.errorCode)
+                                      runCatching { arcDubLab.mainDiagnosticError(this@apply, error) }
+                                  }""")
           # A blocked switch must return false so the caller can keep its normal ExoPlayer error path.
           replace_part(player / "UnsupportedFormatMpvFallback.kt", "/** Switches the current stream to MPV.", "internal val PlayerRuntimeController.isExoPlayerActiveForFormatFallback", """internal fun PlayerRuntimeController.switchToMpvForUnsupportedFormat(reason: String): Boolean {
               if (currentStreamUrl.isNotBlank()) com.nuvio.tv.ArcExoReport.blocked(context, reason)
@@ -513,6 +516,28 @@ jobs:
           import org.junit.Assert.assertEquals
           import org.junit.Test
           class ArcDubWaitTest {
+              @Test fun separatePlaybackDiagnosticHistory() {
+                  val h = ArcAudioDiagnostic.History()
+                  val good = ArcAudioDiagnostic()
+                  h.begin(good)
+                  good.stage(ArcAudioDiagnostic.Stage.PLAYING)
+                  h.update(good, 9562L)
+                  check(h.report().contains("Ses çıkışı devreye alındı: Hayır"))
+                  good.outputActivated()
+                  h.finish(good, ArcAudioDiagnostic.Outcome.STOPPED_AFTER_OUTPUT, -1, null, -1, 10000L)
+                  val bad = ArcAudioDiagnostic()
+                  h.begin(bad)
+                  bad.stage(ArcAudioDiagnostic.Stage.MEDIA)
+                  h.finish(bad, ArcAudioDiagnostic.Outcome.PLAYER_ERROR, 3003,
+                      java.io.IOException("token=private", java.io.EOFException()), -1, 2000L)
+                  h.mainError(ArcAudioDiagnostic(), 4003, java.io.IOException("token=private"), -1)
+                  val report = h.report()
+                  check(report.contains("Harici ses · Deneme 1 · BAŞARILI"))
+                  check(report.contains("Harici ses · Deneme 2 · BAŞARISIZ"))
+                  check(report.contains("Ana video · Hata 1"))
+                  check(report.contains("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED"))
+                  check(!report.contains("token=private"))
+              }
               @Test fun safeExternalAudioDiagnostic() {
                   val d = ArcAudioDiagnostic()
                   val secret = "https://example.invalid/signed?token=PRIVATE_TOKEN"
@@ -1968,7 +1993,7 @@ jobs:
               private var lastToast = -10000L
 
               fun playerError(code: Int) {
-                  lastEvent = "Son ExoPlayer hata kodu · $code"
+                  lastEvent = "Ana video ExoPlayer hata kodu · $code"
               }
 
               fun audioState(state: String) {
@@ -1990,7 +2015,7 @@ jobs:
                       "vc1-decoder-failure" -> "VC-1 hatası"
                       else -> "Biçim veya oynatma hatası"
                   }
-                  lastSwitch = "Libmpv geçişi engellendi · $cause"
+                  lastSwitch = "Ana video · Libmpv geçişi engellendi · $cause"
                   val app = context.applicationContext
                   main.post {
                       val now = SystemClock.elapsedRealtime()
@@ -2155,12 +2180,15 @@ jobs:
           /** In-memory, allowlisted diagnostic fields; never retain exception messages, URIs or raw headers. */
           public final class ArcAudioDiagnostic {
               public enum Stage { PREPARING, MANIFEST, MEDIA, BUFFERING, TRACKS, READY, LANGUAGE, ALIGN, OUTPUT, PLAYING, ENDED }
-              public enum Outcome { ACTIVE, PLAYER_ERROR, START_ERROR, TIMEOUT, LANGUAGE, NO_AUDIO, ALIGN, OUTPUT, ENDED, OTHER }
+              public enum Outcome { ACTIVE, PLAYER_ERROR, START_ERROR, TIMEOUT, LANGUAGE, NO_AUDIO, ALIGN, OUTPUT, ENDED, STOPPED_AFTER_OUTPUT, CANCELLED, OTHER }
               private static final String UNKNOWN = "Bilinmiyor";
               private Stage stage = Stage.PREPARING;
               private String declared = UNKNOWN, response = UNKNOWN, container = UNKNOWN, codec = UNKNOWN;
               private int channels = -1;
               private String loadCause = UNKNOWN;
+              private boolean outputActivated;
+              public void outputActivated() { outputActivated = true; stage = Stage.PLAYING; }
+              public boolean hasOutputActivated() { return outputActivated; }
               public void stage(Stage value) { if (value != null) stage = value; }
               public void declared(String mime) { declared = mime(mime); }
               public void headers(Map<String, ? extends List<String>> headers) {
@@ -2277,8 +2305,68 @@ jobs:
                       +"\nHTTP: "+(http>=100 && http<=599 ? Integer.toString(http) : UNKNOWN)
                       +"\nBildirilen biçim: "+declared+"\nYanıt Content-Type: "+response
                       +"\nKapsayıcı (parça): "+container+"\nCodec MIME: "+codec
+                      +"\nSes çıkışı devreye alındı: "+(outputActivated ? "Evet" : "Hayır")
                       +"\nKanal: "+(channels > 0 ? Integer.toString(channels)+(channels==2?" (Stereo)":channels==6?" (5.1)":channels==8?" (7.1)":"") : UNKNOWN)
                       +"\nGeçen süre: "+Math.max(0L, millis)+" ms";
+              }
+              /** Safe snapshots; keep up to four rows per result group and four separate primary errors. */
+              public static final class History {
+                  private static final int LIMIT = 4;
+                  private static final class Entry {
+                      final long id;
+                      final int group;
+                      final String report;
+                      Entry(long id, int group, String report) { this.id=id; this.group=group; this.report=report; }
+                  }
+                  private final List<Entry> audio = new ArrayList<>();
+                  private final List<Entry> main = new ArrayList<>();
+                  private long nextAudio, nextMain, activeId;
+                  private String active = "";
+                  public void clear() {
+                      audio.clear(); main.clear(); nextAudio=nextMain=activeId=0; active="";
+                  }
+                  public void begin(ArcAudioDiagnostic d) {
+                      if (activeId != 0) addAudio(new Entry(activeId,2,active+"\nKayıt: Beklenmedik deneme değişimi"));
+                      activeId=++nextAudio;
+                      update(d,0);
+                  }
+                  private void addAudio(Entry entry) {
+                      audio.add(entry);
+                      int count=0;
+                      for (Entry e:audio) if (e.group==entry.group) count++;
+                      if (count>LIMIT) for (int i=0;i<audio.size();i++) {
+                          if (audio.get(i).group==entry.group) { audio.remove(i); break; }
+                      }
+                  }
+                  public void update(ArcAudioDiagnostic d, long millis) {
+                      if (activeId!=0) active=d.render(Outcome.ACTIVE,-1,null,-1,millis);
+                  }
+                  public void finish(ArcAudioDiagnostic d, Outcome outcome, int code, Throwable error, int http, long millis) {
+                      if (activeId==0) return;
+                      int group=outcome==Outcome.CANCELLED ? 2 :
+                          ((outcome==Outcome.STOPPED_AFTER_OUTPUT || outcome==Outcome.ENDED) && d.hasOutputActivated() ? 0 : 1);
+                      addAudio(new Entry(activeId,group,d.render(outcome,code,error,http,millis)));
+                      activeId=0; active="";
+                  }
+                  public void mainError(ArcAudioDiagnostic d, int code, Throwable error, int http) {
+                      String report="Sonuç: PLAYER_ERROR\nAşama: "+d.stage.name()
+                          +"\nMedia3: "+code+" · "+codeName(code)+" · "+reason(code)
+                          +"\nİstisna zinciri: "+causes(error)
+                          +"\nHTTP: "+(http>=100 && http<=599 ? Integer.toString(http) : UNKNOWN)
+                          +"\nYanıt Content-Type: "+d.response;
+                      main.add(new Entry(++nextMain,1,report));
+                      if (main.size()>LIMIT) main.remove(0);
+                  }
+                  public String report() {
+                      List<String> blocks=new ArrayList<>();
+                      for (Entry e:audio) {
+                          String label=e.group==0?"BAŞARILI":e.group==1?"BAŞARISIZ":"İPTAL";
+                          blocks.add("Harici ses · Deneme "+e.id+" · "+label+"\n"+e.report);
+                      }
+                      if(activeId!=0) blocks.add("Harici ses · Deneme "+activeId+" · DEVAM EDİYOR\n"+active);
+                      for(Entry e:main) blocks.add("Ana video · Hata "+e.id+"\n"+e.report);
+                      return String.join("\n\n",blocks);
+                  }
               }
           }
           ARCAUDIODIAG
@@ -3403,46 +3491,79 @@ jobs:
                       }
                   }
               }
-              // Diagnostics are in-memory, scoped to this playback/profile, and exported only by user action.
+              // Safe in-memory history, scoped to one content/profile on the controller.
               private var audioDiagnostic: ArcAudioDiagnostic? = null
               private var diagnosticStarted = 0L
               private var diagnosticMain: ExoPlayer? = null
               private var diagnosticKey: String? = null
               private var diagnosticProfile = -1
-              private var diagnosticRows by androidx.compose.runtime.mutableStateOf(emptyList<String>())
-              private var diagnosticLive by androidx.compose.runtime.mutableStateOf("")
-              private fun diagnosticScope() = diagnosticMain === owner._exoPlayer &&
-                  diagnosticKey == owner.currentSourceRequestKey() && diagnosticProfile == owner.profileId
-              private fun beginAudioDiagnostic(movie: ExoPlayer) {
-                  if (!diagnosticScope()) diagnosticRows = emptyList()
+              private val diagnosticHistory = ArcAudioDiagnostic.History()
+              private var diagnosticText by androidx.compose.runtime.mutableStateOf("")
+              private fun diagnosticScope(): Boolean {
+                  if (diagnosticProfile != owner.profileId || diagnosticKey != owner.currentSourceRequestKey()) return false
+                  return diagnosticKey != null || (diagnosticMain != null && diagnosticMain === owner._exoPlayer)
+              }
+              private fun setDiagnosticScope(movie: ExoPlayer) {
+                  if (!diagnosticScope()) {
+                      diagnosticHistory.clear()
+                      audioDiagnostic = null
+                      diagnosticText = ""
+                  }
                   diagnosticMain = movie
                   diagnosticKey = owner.currentSourceRequestKey()
                   diagnosticProfile = owner.profileId
+              }
+              private fun beginAudioDiagnostic(movie: ExoPlayer) {
+                  setDiagnosticScope(movie)
+                  if (audioDiagnostic != null) finishStoppedAudioDiagnostic()
                   diagnosticStarted = SystemClock.elapsedRealtime()
-                  audioDiagnostic = ArcAudioDiagnostic()
+                  val d = ArcAudioDiagnostic()
+                  audioDiagnostic = d
+                  diagnosticHistory.begin(d)
                   publishAudioDiagnostic()
               }
               private fun publishAudioDiagnostic() {
                   val d = audioDiagnostic ?: return
                   if (!diagnosticScope()) return
-                  diagnosticLive = d.render(ArcAudioDiagnostic.Outcome.ACTIVE, -1, null, -1,
-                      SystemClock.elapsedRealtime() - diagnosticStarted)
+                  diagnosticHistory.update(d, SystemClock.elapsedRealtime() - diagnosticStarted)
+                  diagnosticText = diagnosticHistory.report()
               }
               private fun finishAudioDiagnostic(outcome: ArcAudioDiagnostic.Outcome, code: Int = -1,
                                                 error: Throwable? = null, http: Int = -1) {
                   val d = audioDiagnostic ?: return
                   audioDiagnostic = null
-                  diagnosticLive = ""
-                  if (!diagnosticScope()) return
-                  diagnosticRows = (diagnosticRows + d.render(outcome, code, error, http,
-                      SystemClock.elapsedRealtime() - diagnosticStarted)).takeLast(4)
+                  if (!diagnosticScope()) {
+                      diagnosticHistory.clear()
+                      diagnosticText = ""
+                      return
+                  }
+                  diagnosticHistory.finish(d, outcome, code, error, http, SystemClock.elapsedRealtime() - diagnosticStarted)
+                  diagnosticText = diagnosticHistory.report()
+              }
+              private fun finishStoppedAudioDiagnostic() {
+                  val d = audioDiagnostic ?: return
+                  finishAudioDiagnostic(if (d.hasOutputActivated()) ArcAudioDiagnostic.Outcome.STOPPED_AFTER_OUTPUT
+                      else ArcAudioDiagnostic.Outcome.CANCELLED)
+              }
+              fun mainDiagnosticError(movie: ExoPlayer, error: PlaybackException) {
+                  if (movie !== owner._exoPlayer) return
+                  setDiagnosticScope(movie)
+                  val d = ArcAudioDiagnostic()
+                  d.stage(when {
+                      movie.isPlaying -> ArcAudioDiagnostic.Stage.PLAYING
+                      movie.playbackState == Player.STATE_BUFFERING -> ArcAudioDiagnostic.Stage.BUFFERING
+                      movie.playbackState == Player.STATE_READY -> ArcAudioDiagnostic.Stage.READY
+                      movie.playbackState == Player.STATE_ENDED -> ArcAudioDiagnostic.Stage.ENDED
+                      else -> ArcAudioDiagnostic.Stage.PREPARING
+                  })
+                  val response = error.findInvalidResponseCodeException()
+                  if (response != null) d.headers(response.headerFields)
+                  diagnosticHistory.mainError(d, error.errorCode, error, response?.responseCode ?: -1)
+                  diagnosticText = diagnosticHistory.report()
               }
               fun audioDiagnosticReport(): String {
-                  val rows = diagnosticRows
-                  val live = diagnosticLive
-                  if (!diagnosticScope()) return ""
-                  val all = rows + listOfNotNull(live.takeIf { it.isNotBlank() })
-                  return all.mapIndexed { n, row -> "Deneme ${n + 1}\n$row" }.joinToString("\n\n")
+                  val report = diagnosticText
+                  return if (diagnosticScope()) report else ""
               }
               private fun diagnosticFormat(format: androidx.media3.common.Format?) {
                   if (format != null) audioDiagnostic?.format(format.containerMimeType, format.sampleMimeType, format.channelCount)
@@ -3826,8 +3947,7 @@ jobs:
 
               fun stop(message: String? = null) {
                   if (message == null) {
-                      audioDiagnostic = null
-                      diagnosticLive = ""
+                      finishStoppedAudioDiagnostic()
                   } else {
                       val outcome = when {
                           message == "Harici ses bitti" -> ArcAudioDiagnostic.Outcome.ENDED
@@ -4244,6 +4364,10 @@ jobs:
                   if (movie.volume != 0f) movie.volume = 0f
                   // Also unmute when the main track was held through a pause or seek.
                   if (p.volume != mix.savedVolume()) p.volume = mix.savedVolume()
+                  if (sound === p && p.volume > 0f && audioDiagnostic?.hasOutputActivated() == false) {
+                      audioDiagnostic?.outputActivated()
+                      publishAudioDiagnostic()
+                  }
                   if (!started) {
                       if (pluginName != null) {
                           com.nuvio.tv.ArcExoReport.audioState("Ses çıkışı doğrulandı")
@@ -4358,7 +4482,7 @@ jobs:
                       item { PanelActionRow("Harici ses tanılama ayrıntıları", {
                           val report = lab.audioDiagnosticReport()
                           if (report.isNotBlank()) AlertDialog.Builder(ctx)
-                              .setTitle("Harici ses tanılama")
+                              .setTitle("Oynatma tanılama · ana video / harici ses")
                               .setMessage(report)
                               .setPositiveButton("Kapat", null).show()
                       }) }
