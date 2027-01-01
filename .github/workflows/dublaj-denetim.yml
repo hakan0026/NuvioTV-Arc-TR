@@ -5491,7 +5491,7 @@ jobs:
           for abi in arm64-v8a armeabi-v7a; do
             grep -F "native-code:" "$RUNNER_TEMP/telefon-badging.txt" | grep -F "'$abi'"
           done
-          # Verify the diagnostic class and both exact menu labels in the packaged DEX string tables.
+          # Verify both the audio diagnostics and local series metadata in the packaged DEX tables and class definitions.
           python3 - "$apk" <<'VERIFY_AUDIO_DIAGNOSTIC'
           import re
           import struct
@@ -5504,9 +5504,37 @@ jobs:
               "Lcom/nuvio/tv/ui/screens/player/ArcAudioDiagnostic;": "diagnostic class",
               "Lcom/nuvio/tv/ui/screens/player/ArcAudioDiagnostic$History;": "diagnostic history class",
               "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED": "3003 diagnostic error name",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesMetadataIndex;": "local series index class",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesMetadataIndex$Kind;": "typed series/animation kind class",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesMetadataIndex$Series;": "series identity record class",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesMetadataIndex$Season;": "season identity record class",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesMetadataIndex$Episode;": "episode identity record class",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesLibraryMetadata;": "local library metadata adapter",
+              "Lcom/nuvio/tv/data/repository/LocalSeriesLibraryMetadata$Session;": "local library session class",
+              "Lcom/nuvio/tv/ui/screens/library/LocalSeriesMetadataLibraryActionKt;": "local library diagnostic UI class",
+              "Lcom/nuvio/tv/ui/screens/library/LocalSeriesMetadataDiagnostics;": "local metadata report class",
+              "Lcom/nuvio/tv/data/repository/ArcIdentity;": "Android external identity validation class",
+              "Lcom/nuvio/tv/ui/screens/player/ArcDubChoice;": "Android episode validation class",
+              "ANIMATION": "animation metadata kind",
+              "SERIES": "normal series metadata kind",
+              "ARC_LOCAL_SERIES_V1": "local metadata document format",
+              "Yerel dizi metadata tanılama": "local metadata menu",
+              "Türkçe, orijinal veya alternatif ad": "local title and alias query",
+              "Sezon (isteğe bağlı; 0 geçerli)": "season zero UI label",
+              "IDENTITY_AMBIGUOUS": "ambiguous identity status",
+              "EPISODE_MISMATCH": "episode mismatch status",
+              "MATCHED_EPISODE": "matched episode status",
+              "findSeries": "series metadata lookup method",
+              "findEpisode": "episode metadata lookup method",
+              "auditPreviews": "local library metadata audit method",
+              "ordinals": "Android ordinal validation method",
+              "episodeStatus": "Android episode validation status method",
+              "episodeKey": "Android episode key method",
           }
           required = {value.encode("utf-8"): label for value, label in expected.items()}
           seen = set()
+          class_required = {value.encode("utf-8"): label for value, label in expected.items() if value.startswith("Lcom/nuvio/tv/") and value.endswith(";")}
+          defined = set()
           with zipfile.ZipFile(sys.argv[1]) as archive:
               for member in archive.namelist():
                   if not re.fullmatch(r"classes(?:[0-9]+)?\.dex", member):
@@ -5524,13 +5552,31 @@ jobs:
                       value = data[cursor:end]
                       if value in required:
                           seen.add(required[value])
+                  type_count, type_offset = struct.unpack_from("<II", data, 64)
+                  class_count, class_offset = struct.unpack_from("<II", data, 96)
+                  for i in range(class_count):
+                      type_idx = struct.unpack_from("<I", data, class_offset + i * 32)[0]
+                      if type_idx >= type_count:
+                          raise SystemExit("Invalid DEX class type index: " + member)
+                      string_idx = struct.unpack_from("<I", data, type_offset + type_idx * 4)[0]
+                      if string_idx >= count:
+                          raise SystemExit("Invalid DEX class descriptor index: " + member)
+                      cursor = struct.unpack_from("<I", data, offset + string_idx * 4)[0]
+                      while data[cursor] & 128:
+                          cursor += 1
+                      cursor += 1
+                      descriptor = data[cursor:data.index(0, cursor)]
+                      if descriptor in class_required:
+                          defined.add(class_required[descriptor])
               missing = sorted(set(expected.values()) - seen)
-              if missing:
-                  raise SystemExit("Missing APK diagnostics: " + ", ".join(missing))
+              missing_classes = sorted(set(class_required.values()) - defined)
+              if missing or missing_classes:
+                  raise SystemExit("Missing APK metadata/diagnostics: " + ", ".join(missing) +
+                      "; missing class definitions: " + ", ".join(missing_classes))
           for label in sorted(seen):
               print("Verified APK DEX: " + label)
           VERIFY_AUDIO_DIAGNOSTIC
-          printf "**APK diagnostic DEX verification:** details, copy menu, diagnostic class, history class and 3003 error name verified.\n" >> "$GITHUB_STEP_SUMMARY"
+          printf "**APK diagnostic DEX verification:** audio details, copy, history, 3003, local series/animation and typed episode metadata, title aliases, and library diagnostics verified.\n" >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" Arc-Denetim.apk
           printf "Verified APK bytes: %s\n" "$(stat -c %s Arc-Denetim.apk)"
           printf "**APK size (bytes):** %s\n" "$(stat -c %s Arc-Denetim.apk)" >> "$GITHUB_STEP_SUMMARY"
