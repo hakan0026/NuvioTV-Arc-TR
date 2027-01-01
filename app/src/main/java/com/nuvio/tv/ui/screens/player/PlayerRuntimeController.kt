@@ -237,6 +237,22 @@ class PlayerRuntimeController(
         onStreamRedirected = { requestedUrl, resolvedUrl -> handleStreamRedirect(requestedUrl, resolvedUrl) }
     }
 
+    /** A future explicit local-document selection can prepare a candidate in the normal player.
+     * Preparing does not mutate the current ExoPlayer or select audio, and stale sessions are rejected.
+     */
+    internal suspend fun prepareAuthorizedLocalMergedAudio(audio: android.net.Uri): AuthorizedLocalMergedSource.Outcome =
+        withContext(Dispatchers.Main.immediate) {
+            val player = _exoPlayer
+            val original = currentStreamUrl
+            if (player == null || isReleasingPlayer || isInBackground) {
+                return@withContext AuthorizedLocalMergedSource.Outcome.Rejected(ArcLocalMergePolicy.Reason.STALE_SESSION)
+            }
+            val prepared = mediaSourceFactory.prepareAuthorizedLocalMerge(android.net.Uri.parse(original), audio)
+            if (_exoPlayer !== player || currentStreamUrl != original || isReleasingPlayer || isInBackground) {
+                AuthorizedLocalMergedSource.Outcome.Rejected(ArcLocalMergePolicy.Reason.STALE_SESSION)
+            } else prepared
+        }
+
     // Resolved per sample so it follows the player across rebuilds.
     private val bufferedAheadProvider: () -> Long = {
         _exoPlayer?.let { player -> player.bufferedPosition - player.currentPosition } ?: -1L

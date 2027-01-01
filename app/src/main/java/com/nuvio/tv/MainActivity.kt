@@ -2224,7 +2224,9 @@ private fun SidebarFocusRecoveryEffect(
         if (selectedVisible && sidebarHasFocus) {
             return@LaunchedEffect
         }
-        val targetRoute = if (selectedVisible) selectedDrawerRoute else drawerItems.firstOrNull()?.route
+        val targetRoute = com.nuvio.tv.ui.navigation.ArcTvNavigationPolicy.focusTarget(
+            selectedDrawerRoute, drawerItems.map { it.route }
+        )
         val requester = targetRoute?.let { drawerItemFocusRequesters[it] } ?: return@LaunchedEffect
         repeat(SIDEBAR_FOCUS_RECOVERY_ATTEMPTS) {
             repeat(2) { withFrameNanos { } }
@@ -2289,12 +2291,19 @@ private fun LegacySidebarScaffold(
         onExitApp()
     }
 
-    LaunchedEffect(drawerState.currentValue, pendingContentFocusTransfer) {
+    LaunchedEffect(drawerState.currentValue, pendingContentFocusTransfer, showSidebar) {
+        if (!showSidebar) {
+            pendingContentFocusTransfer = false
+            return@LaunchedEffect
+        }
         if (!pendingContentFocusTransfer || drawerState.currentValue != DrawerValue.Closed) {
             return@LaunchedEffect
         }
-        repeat(2) { withFrameNanos { } }
-        runCatching { contentFocusRequester.requestFocus() }
+        // A key-driven menu close may complete before the destination is placed.
+        for (attempt in 0 until 3) {
+            repeat(2) { withFrameNanos { } }
+            if (runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)) break
+        }
         pendingContentFocusTransfer = false
     }
 
@@ -2302,7 +2311,9 @@ private fun LegacySidebarScaffold(
         if (!showSidebar || !pendingSidebarFocusRequest || drawerState.currentValue != DrawerValue.Open) {
             return@LaunchedEffect
         }
-        val targetRoute = selectedDrawerRoute ?: drawerItems.firstOrNull()?.route ?: run {
+        val targetRoute = com.nuvio.tv.ui.navigation.ArcTvNavigationPolicy.focusTarget(
+            selectedDrawerRoute, drawerItems.map { it.route }
+        ) ?: run {
             pendingSidebarFocusRequest = false
             return@LaunchedEffect
         }
@@ -2342,8 +2353,8 @@ private fun LegacySidebarScaffold(
                             }
                             val closeKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                             if (keyEvent.key == closeKey && keyEvent.type == KeyEventType.KeyDown) {
+                                pendingContentFocusTransfer = true
                                 drawerState.setValue(DrawerValue.Closed)
-                                pendingContentFocusTransfer = false
                                 true
                             } else {
                                 false
@@ -2958,8 +2969,11 @@ private fun ModernSidebarScaffold(
         if (!showSidebar || !pendingContentFocusTransfer || isSidebarExpanded || sidebarCollapsePending) {
             return@LaunchedEffect
         }
-        repeat(2) { withFrameNanos { } }
-        runCatching { contentFocusRequester.requestFocus() }
+        // A key-driven menu close may complete before the destination is placed.
+        for (attempt in 0 until 3) {
+            repeat(2) { withFrameNanos { } }
+            if (runCatching { contentFocusRequester.requestFocus() }.getOrDefault(false)) break
+        }
         pendingContentFocusTransfer = false
     }
 
@@ -2967,7 +2981,9 @@ private fun ModernSidebarScaffold(
         if (!showSidebar || !pendingSidebarFocusRequest || !isSidebarExpanded) {
             return@LaunchedEffect
         }
-        val targetRoute = selectedDrawerRoute ?: drawerItems.firstOrNull()?.route ?: run {
+        val targetRoute = com.nuvio.tv.ui.navigation.ArcTvNavigationPolicy.focusTarget(
+            selectedDrawerRoute, drawerItems.map { it.route }
+        ) ?: run {
             pendingSidebarFocusRequest = false
             return@LaunchedEffect
         }
@@ -3176,7 +3192,7 @@ private fun ModernSidebarScaffold(
                             Key.DirectionRight, Key.DirectionLeft -> {
                                 val collapseKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                                 if (keyEvent.key == collapseKey) {
-                                    pendingContentFocusTransfer = false
+                                    pendingContentFocusTransfer = true
                                     sidebarCollapsePending = true
                                     true
                                 } else {

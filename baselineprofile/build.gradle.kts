@@ -13,6 +13,7 @@ android {
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         missingDimensionStrategy("distribution", "full")
+        missingDimensionStrategy("device", "tv")
     }
 
     targetProjectPath = ":app"

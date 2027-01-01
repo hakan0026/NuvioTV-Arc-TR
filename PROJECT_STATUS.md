@@ -4,7 +4,7 @@ Son güncelleme: 2 Ocak 2027 (Türkiye saati)
 Aktif geliştirme dalı: `arc-rebuild`  
 Yedek dal: `arc-denetim-test`  
 Korunan başlangıç commit'i: `1051213807981dcf3aaceb7e885f9896efe2b7e3`  
-Durum: **Mimari ve yol haritası hazır; uygulama geliştirmesi ve APK derleme için kullanıcı onayı bekleniyor.**
+Durum: **TV öncelikli ilk uygulama kaynak değişiklikleri hazır, compile-only Android doğrulaması bekleniyor; tam APK ve telefon geliştirme beklemede.**
 
 ## 1. Strateji ve değişiklik sınırı
 
@@ -97,3 +97,15 @@ Donmuş işler: yeni metadata katalog genişletmeleri, ekstra kaynak/eklenti ara
 Mevcut YML'ler kontrol edildi: denetim/compile/contract push koşulları arc-denetim-test, diğer eski build akışları main dalı ve ilgili workflow dosyalarıyla sınırlı; create trigger yok. Yeni plan commit'i `[skip ci]` ile kaydedilir; manuel dispatch yok. Onaydan sonra TV workflow kendi dalları için açık `workflow_dispatch` ve TV-only variant, sabit JDK/SDK, Gradle wrapper, minimum permissions, dependency pin, seçili regresyonlar ve gerçek APK içeriği doğrulaması içerecek. Geniş source rewrite, ağ/yayın kaynakları değişikliği, eski dalda push veya eşzamanlı ikinci build yok. Telefon workflow/assemble adımı TV kararlılık kabulüne kadar devre dışı tutulacak. Plan bu aşamada uygulanmış değil.
 
 **Sıradaki görev:** Kullanıcı planı onaylarsa yalnız aşama 1 ile başla. APK derlemeye ayrıca onay gerekir. Önceki dalı silme; sonraki göreve otomatik geçme.
+
+## 10. TV ilk kaynak geliştirmesi — 2 Ocak 2027
+
+Kullanıcı kaynak geliştirmesi ve gerçek Android compile-only onayı verdi; tam APK, mobil geliştirme ve sonraki görev yasak. Önceki lisans ve mimari incelemesi tekrarlanmadı. Başlangıç `f972761ed258e2b85b9528369507a40ba892e0b1`, yalnız `arc-rebuild` değiştiriliyor.
+
+- `app/build.gradle.kts`: mevcut `distribution=full` + `device=tv,mobile`; TV applicationId `com.nuvio.tv.test.arc.tv`, gelecekteki mobil `com.nuvio.tv.test.arc.mobile` (mobile variant AGP beforeVariants ile tamamen devre dışı), ortak namespace ve kaynaklar; universal ARM64/ARMv7 seçeneği. `baselineprofile/build.gradle.kts` cihaz boyutu TV ile eşlenir. Hedef APK adları sonraki onaylı paketleme işi; bu aşamada paketleme yok.
+- TV manifest Leanback zorunlu, touchscreen gerekmez; platforma özel uygulama etiketi ve ortak manifestte launcher isimleri (`Arc TV`, beklemedeki `Arc Mobile`). `scripts/arc-rebuild/prepare_tv_sources.py` kendi sabitlenmiş eski recipe'sinden sadece onaylı ortak Android kaynak aşamalarını işler; telefon test pad'i, tap/long-press enjeksiyonu, seek bar dokunma kancası ve telefon zorunlu yön/etiket yaması TV hazırlığından çıkarılır. Paylaşılan `ArcDevice`/`ArcExoReport`, hesap/listeler, mevcut güvenlik ve tanılama kaynak hazırlığı korunur. Katalog ağ yenilemeleri compile-only'de kapalı; eski YML değişmedi.
+- `MainActivity.kt`, `ArcTvNavigationPolicy.java`: hem legacy hem modern TV yan menüsü kapanırken içerik odağı geri istenir, kısa sınırlı retry; görünmez/silinmiş hedefte ilk görünür menü öğesi. Kullanıcı gerçek TV kumanda doğrulaması henüz yapılmadı.
+- `ArcLocalMergePolicy.java`, `AuthorizedLocalMergedSource.kt` ve normal `PlayerMediaSourceFactory`/`PlayerRuntimeController` çağrı yüzeyi: izinli SAF content belgesi, açık read URI grant, progressive MIME, tek video ve tek harici audio izi, orijinal audio, dış ses dil metadata'sı Türkçe (tr/tur/uygun tr etiketi), süre farkı en fazla 250 ms, cihaz decoder bildirimi, DRM reddi/oturum değişikliği kontrolü; sadece ContentDataSource ile ayrı özgün ve birleşik MediaSource hazırlanır. Mevcut oynatıcı/kaynak değişmez, otomatik track seçilmez; yetkisiz ağ/eklenti/DRM erişimi yok. Metadata dili gerçek ses içeriğinin ispatı değildir; cihaz runtime, otomatik ve manuel sync/aktif attachment, post-merge fallback, codec/4K/HDR ve 3003 çözümü henüz doğrulanmadı veya uygulanmadı. Normal oynatıcıdan çağrılabilir altyapı, üretim motorunu değiştirmeden güvenli aday hazırlar.
+- Yerelde `scripts/arc-rebuild/prepare_tv_sources.py --check-only` başarıyla geçti; mevcut pin doğrulandı, shell/Python syntax ve TV-only ayrımı kontrol edildi. JDK 21 compiler modülüyle `tests/arc-rebuild/ArcTvRebuildRegression.java` **20/20** politika kontrolü başarılı. Bunlar gerçek Android Media3 runtime testleri değil. Android SDK/JDK17/Gradle compile-only `.github/workflows/arc-rebuild-tv-compile.yml` yeni kontrolü bekliyor: `:app:compileFullTvDebugKotlin` ve `:app:compileFullTvDebugJavaWithJavac`, SDK 36, APK assemble/package/upload yok. Başarılı eski 18 bağımsız regresyon gereksiz tekrarlanmadı.
+
+**Bekleyen:** bu commit'in gerçek Android compile sonucu ve kullanıcı onayı. Mobil varyantı derleme, tam APK üretme veya sonraki göreve geçme.

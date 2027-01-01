@@ -51,7 +51,7 @@
         android:allowBackup="false"
         android:banner="@mipmap/banner"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="@string/arc_platform_app_name"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -128,7 +128,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -145,7 +145,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_arctic_blue"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.ArcticBlue">
             <intent-filter>
@@ -162,7 +162,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Emerald">
             <intent-filter>
@@ -179,7 +179,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.RoseGold">
             <intent-filter>
@@ -196,7 +196,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_copper"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Copper">
             <intent-filter>
@@ -213,7 +213,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Graphite">
             <intent-filter>
@@ -230,7 +230,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Gold">
             <intent-filter>
@@ -247,7 +247,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_jade"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Jade">
             <intent-filter>
@@ -264,7 +264,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glass"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Glass">
             <intent-filter>
@@ -281,7 +281,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_crimson"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Crimson">
             <intent-filter>
@@ -298,7 +298,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ocean"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Ocean">
             <intent-filter>
@@ -315,7 +315,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Violet">
             <intent-filter>
@@ -332,7 +332,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald_green"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.EmeraldGreen">
             <intent-filter>
@@ -349,7 +349,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amber"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Amber">
             <intent-filter>
@@ -366,7 +366,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Rose">
             <intent-filter>
@@ -383,7 +383,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.White">
             <intent-filter>
@@ -400,7 +400,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -417,7 +417,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_arctic_blue"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.ArcticBlue">
             <intent-filter>
@@ -434,7 +434,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Emerald">
             <intent-filter>
@@ -451,7 +451,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.RoseGold">
             <intent-filter>
@@ -468,7 +468,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_copper"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Copper">
             <intent-filter>
@@ -485,7 +485,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Graphite">
             <intent-filter>
@@ -502,7 +502,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Gold">
             <intent-filter>
@@ -519,7 +519,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_jade"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Jade">
             <intent-filter>
@@ -536,7 +536,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glass"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Glass">
             <intent-filter>
@@ -553,7 +553,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_crimson"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Crimson">
             <intent-filter>
@@ -570,7 +570,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ocean"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Ocean">
             <intent-filter>
@@ -587,7 +587,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Violet">
             <intent-filter>
@@ -604,7 +604,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald_green"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.EmeraldGreen">
             <intent-filter>
@@ -621,7 +621,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amber"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Amber">
             <intent-filter>
@@ -638,7 +638,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Rose">
             <intent-filter>
@@ -655,7 +655,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.White">
             <intent-filter>
@@ -672,7 +672,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -689,7 +689,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_arctic_blue"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.ArcticBlue">
             <intent-filter>
@@ -706,7 +706,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Emerald">
             <intent-filter>
@@ -723,7 +723,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.RoseGold">
             <intent-filter>
@@ -740,7 +740,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_copper"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Copper">
             <intent-filter>
@@ -757,7 +757,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Graphite">
             <intent-filter>
@@ -774,7 +774,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Gold">
             <intent-filter>
@@ -791,7 +791,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_jade"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Jade">
             <intent-filter>
@@ -808,7 +808,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glass"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Glass">
             <intent-filter>
@@ -825,7 +825,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_crimson"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Crimson">
             <intent-filter>
@@ -842,7 +842,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ocean"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Ocean">
             <intent-filter>
@@ -859,7 +859,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Violet">
             <intent-filter>
@@ -876,7 +876,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald_green"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.EmeraldGreen">
             <intent-filter>
@@ -893,7 +893,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amber"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Amber">
             <intent-filter>
@@ -910,7 +910,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Rose">
             <intent-filter>
@@ -927,7 +927,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.White">
             <intent-filter>
@@ -944,7 +944,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -961,7 +961,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_arctic_blue"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.ArcticBlue">
             <intent-filter>
@@ -978,7 +978,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Emerald">
             <intent-filter>
@@ -995,7 +995,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.RoseGold">
             <intent-filter>
@@ -1012,7 +1012,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_copper"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Copper">
             <intent-filter>
@@ -1029,7 +1029,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Graphite">
             <intent-filter>
@@ -1046,7 +1046,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Gold">
             <intent-filter>
@@ -1063,7 +1063,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_jade"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Jade">
             <intent-filter>
@@ -1080,7 +1080,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glass"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Glass">
             <intent-filter>
@@ -1097,7 +1097,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_crimson"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Crimson">
             <intent-filter>
@@ -1114,7 +1114,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ocean"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Ocean">
             <intent-filter>
@@ -1131,7 +1131,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Violet">
             <intent-filter>
@@ -1148,7 +1148,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald_green"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.EmeraldGreen">
             <intent-filter>
@@ -1165,7 +1165,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amber"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Amber">
             <intent-filter>
@@ -1182,7 +1182,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Rose">
             <intent-filter>
@@ -1199,7 +1199,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.White">
             <intent-filter>
@@ -1216,7 +1216,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -1233,7 +1233,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_arctic_blue"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.ArcticBlue">
             <intent-filter>
@@ -1250,7 +1250,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Emerald">
             <intent-filter>
@@ -1267,7 +1267,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.RoseGold">
             <intent-filter>
@@ -1284,7 +1284,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_copper"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Copper">
             <intent-filter>
@@ -1301,7 +1301,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Graphite">
             <intent-filter>
@@ -1318,7 +1318,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_gold"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Gold">
             <intent-filter>
@@ -1335,7 +1335,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_jade"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Jade">
             <intent-filter>
@@ -1352,7 +1352,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_glass"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Glass">
             <intent-filter>
@@ -1369,7 +1369,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_crimson"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Crimson">
             <intent-filter>
@@ -1386,7 +1386,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_ocean"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Ocean">
             <intent-filter>
@@ -1403,7 +1403,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Violet">
             <intent-filter>
@@ -1420,7 +1420,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_emerald_green"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.EmeraldGreen">
             <intent-filter>
@@ -1437,7 +1437,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_amber"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Amber">
             <intent-filter>
@@ -1454,7 +1454,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_rose"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.Rose">
             <intent-filter>
@@ -1471,7 +1471,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_white"
-            android:label="@string/app_name"
+            android:label="@string/arc_platform_app_name"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher.White">
             <intent-filter>

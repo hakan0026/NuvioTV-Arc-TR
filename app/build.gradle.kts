@@ -238,7 +238,7 @@ android {
         buildConfigField("boolean", "UPDATE_CHECK_ENABLED", "true")
     }
 
-    flavorDimensions += "distribution"
+    flavorDimensions += listOf("distribution", "device")
     productFlavors {
         create("full") {
             dimension = "distribution"
@@ -249,7 +249,16 @@ android {
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_CUSTOM_SERVER_CONNECTIONS_ENABLED", "true")
         }
-
+        create("tv") {
+            dimension = "device"
+            applicationId = "com.nuvio.tv.test.arc.tv"
+            buildConfigField("boolean", "ARC_TV", "true")
+        }
+        create("mobile") {
+            dimension = "device"
+            applicationId = "com.nuvio.tv.test.arc.mobile"
+            buildConfigField("boolean", "ARC_TV", "false")
+        }
     }
 
     externalNativeBuild {
@@ -347,7 +356,7 @@ android {
             isEnable = !buildingAppBundle
             reset()
             include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = false
+            isUniversalApk = true
         }
     }
 
@@ -421,6 +430,10 @@ android {
 }
 
 androidComponents {
+    // TV-first: mobile is declared but cannot be built until separately approved.
+    beforeVariants(selector().withFlavor("device" to "mobile")) { variant ->
+        variant.enable = false
+    }
     onVariants { variant ->
         if (variant.buildType == "debug") return@onVariants
         val variantName = variant.name.replaceFirstChar { it.uppercase() }

@@ -399,6 +399,10 @@ internal class PlayerMediaSourceFactory(
         ).prestartChunk0(uri)
     }
 
+    // Production player seam; no implicit attachment, network fallback or track override.
+    internal suspend fun prepareAuthorizedLocalMerge(primary: Uri, audio: Uri): AuthorizedLocalMergedSource.Outcome =
+        AuthorizedLocalMergedSource.prepare(context, primary, audio)
+
     fun createMediaSource(
         context: Context,
         url: String,
