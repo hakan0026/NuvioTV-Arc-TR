@@ -530,11 +530,16 @@ jobs:
                   bad.stage(ArcAudioDiagnostic.Stage.MEDIA)
                   h.finish(bad, ArcAudioDiagnostic.Outcome.PLAYER_ERROR, 3003,
                       java.io.IOException("token=private", java.io.EOFException()), -1, 2000L)
+                  val cancelled = ArcAudioDiagnostic()
+                  h.begin(cancelled)
+                  h.finish(cancelled, ArcAudioDiagnostic.Outcome.CANCELLED, -1, null, -1, 500L)
                   h.mainError(ArcAudioDiagnostic(), 4003, java.io.IOException("token=private"), -1)
                   val report = h.report()
                   check(report.contains("Harici ses · Deneme 1 · BAŞARILI"))
                   check(report.contains("Harici ses · Deneme 2 · BAŞARISIZ"))
-                  check(report.contains("Ana video · Hata 1"))
+                  check(report.contains("Harici ses · Deneme 3 · İPTAL"))
+                  check(report.contains("IOException > EOFException"))
+                  check(report.contains("Ana video · Hata 1") && report.substringAfter("Ana video · Hata 1").contains("ERROR_CODE_DECODING_FAILED"))
                   check(report.contains("ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED"))
                   check(!report.contains("token=private"))
               }
@@ -5337,6 +5342,8 @@ jobs:
               "Harici ses tanılama ayrıntıları": "diagnostic details menu",
               "Tanılama raporunu kopyala": "diagnostic copy menu",
               "Lcom/nuvio/tv/ui/screens/player/ArcAudioDiagnostic;": "diagnostic class",
+              "Lcom/nuvio/tv/ui/screens/player/ArcAudioDiagnostic$History;": "diagnostic history class",
+              "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED": "3003 diagnostic error name",
           }
           required = {value.encode("utf-8"): label for value, label in expected.items()}
           seen = set()
@@ -5363,7 +5370,7 @@ jobs:
           for label in sorted(seen):
               print("Verified APK DEX: " + label)
           VERIFY_AUDIO_DIAGNOSTIC
-          printf "**APK diagnostic DEX verification:** details, copy menu and diagnostic class verified.\n" >> "$GITHUB_STEP_SUMMARY"
+          printf "**APK diagnostic DEX verification:** details, copy menu, diagnostic class, history class and 3003 error name verified.\n" >> "$GITHUB_STEP_SUMMARY"
           cp "$apk" Arc-Denetim.apk
           printf "Verified APK bytes: %s\n" "$(stat -c %s Arc-Denetim.apk)"
           printf "**APK size (bytes):** %s\n" "$(stat -c %s Arc-Denetim.apk)" >> "$GITHUB_STEP_SUMMARY"
