@@ -148,6 +148,11 @@ def validate(records):
     by_id, imdbs, tmdbs, positions = {}, {}, {}, {}
     for r in records:
         q, kind = r['qid'], r['kind']
+        if kind not in PROPERTIES:
+            raise Invalid('invalid metadata kind')
+        validate_id(q, QID)
+        validate_id(r['imdb'], IMDB)
+        validate_id(r['tmdb'], NUM)
         for mapping, key in ((by_id, q), (imdbs, r['imdb']), (tmdbs, (kind, r['tmdb']))):
             if key in mapping and mapping[key] != r:
                 raise Invalid('conflicting identifiers')
@@ -159,12 +164,18 @@ def validate(records):
         if by_id.get(r['series'], {}).get('kind') != 'tv':
             raise Invalid('series parent missing')
         if kind == 'season':
-            key = ('season', r['series'], r['season_number'])
+            number = r.get('season_number')
+            if type(number) is not int or not 0 <= number <= 9999:
+                raise Invalid('invalid season number')
+            key = ('season', r['series'], number)
         else:
             season = by_id.get(r['season'], {})
-            if season.get('kind') != 'season' or season.get('series') != r['series'] or r['episode_number'] < 1:
+            number = r.get('episode_number')
+            if type(number) is not int or not 1 <= number <= 9999:
+                raise Invalid('invalid episode number')
+            if season.get('kind') != 'season' or season.get('series') != r['series']:
                 raise Invalid('episode parent mismatch')
-            key = ('episode', r['season'], r['episode_number'])
+            key = ('episode', r['season'], number)
         if key in positions and positions[key] != r['qid']:
             raise Invalid('conflicting season/episode position')
         positions[key] = r['qid']
