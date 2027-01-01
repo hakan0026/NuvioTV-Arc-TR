@@ -1,0 +1,98 @@
+name: Android metadata compile only
+on:
+  push:
+    branches: [arc-denetim-test]
+    paths:
+      - '.github/workflows/android-metadata-compile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: metadata-compile-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Prepare generated Android sources (no catalog refresh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'COMPILE_PREP'
+          import hashlib, os, pathlib, re, subprocess, tempfile
+          recipe = pathlib.Path(".github/workflows/dublaj-denetim.yml").read_bytes()
+          expected = "090d4da6b12c8537f5ad19057c869743c0a819a7"
+          actual = hashlib.sha1(b"blob " + str(len(recipe)).encode() + b"\0" + recipe).hexdigest()
+          if actual != expected: raise SystemExit("Unexpected APK source recipe; review before compiling")
+          # Execute ONLY the existing source-generation steps, not build or publication steps.
+          names = [
+              "Prepare local properties",
+              "Telefon için dokunma desteği ve ekran kumandası ekle",
+              "Ses eşleştirme ve ölçüm",
+              "Kumanda, liste eşitleme, kimlik ve ses denetimleri",
+              "Senkron ilk ölçüm tekrar aralığı",
+              "Kişisel sunucu ses adayları ve süre göstergesi",
+              "Arama zaman sınırı ve iptal denetimi",
+              "Android metadata validation and diagnostics",
+          ]
+          sections = re.split(r"(?m)^      - name: (.+)\n", recipe.decode())
+          steps = dict(zip(sections[1::2], sections[2::2]))
+          # This compile neither packages assets nor validates catalog data. Let the existing
+          # source recipe use its normal offline fallbacks instead of refreshing catalogs.
+          with tempfile.TemporaryDirectory() as temp:
+              pathlib.Path(temp,"sitecustomize.py").write_text(
+                  "import urllib.request, urllib.parse\n"
+                  "_urlopen = urllib.request.urlopen\n"
+                  "def _offline_metadata(req,*args,**kwargs):\n"
+                  "    url = getattr(req,'full_url',req)\n"
+                  "    if urllib.parse.urlparse(str(url)).hostname in ('crosswalk.titles.media','query.wikidata.org'):\n"
+                  "        raise OSError('compile-only: catalog refresh skipped')\n"
+                  "    return _urlopen(req,*args,**kwargs)\n"
+                  "urllib.request.urlopen = _offline_metadata\n")
+              env = dict(os.environ, LOCAL_PROPERTIES_BASE64="",LOCAL_DEV_PROPERTIES_BASE64="")
+              env["PYTHONPATH"] = temp + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+              for name in names:
+                  step = steps[name]
+                  run = step.split("        run: |\n",1)[1]
+                  lines = []
+                  for line in run.splitlines():
+                      if line and not line.startswith("          "): break
+                      lines.append(line[10:] if line else "")
+                  if not lines: raise SystemExit("Missing source script: "+name)
+                  print("Generating sources:",name,flush=True)
+                  subprocess.run(["bash","-e","-o","pipefail","-c","\n".join(lines)],env=env,check=True)
+          COMPILE_PREP
+      - name: Android SDK and required native dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          test -n "${ANDROID_HOME:-}"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+            sdkmanager "platforms;android-36"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+      - name: Compile FullDebug Kotlin and Java only
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew -PnuvioAppIdSuffix=.denetim --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:compileFullDebugKotlin :app:compileFullDebugJavaWithJavac --stacktrace
+          test ! -d app/build/outputs/apk || test -z "$(find app/build/outputs/apk -name '*.apk' -print -quit)"
+          printf 'FullDebug Kotlin and Java compilation completed; no APK packaged.\n' >> "$GITHUB_STEP_SUMMARY"
