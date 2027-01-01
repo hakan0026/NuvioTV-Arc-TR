@@ -1,0 +1,17 @@
+{
+  "status": "verified",
+  "metrics": {
+    "records": 1100,
+    "movie": 1000,
+    "uint32_id_values": 1100,
+    "valid_year": 1100,
+    "name_values": 3525,
+    "normalization_diff": 19,
+    "tr_records": 297,
+    "tr_alias_records": 55,
+    "tv": 100
+  },
+  "declared_year_files": 126,
+  "years_without_file": [],
+  "scope": "standalone read-only audit; no Android runtime integration"
+}
