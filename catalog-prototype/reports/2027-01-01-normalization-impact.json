@@ -1,0 +1,19 @@
+{
+  "scope": "read-only bibliographic normalization impact; no converted Android lookup index",
+  "source_archive_sha256": "fbe8b68f8bcd218ed82a34da22fdb80720336b8c8eb4d8c54dee50e153099e28",
+  "source_snapshot": "5228d7f9ba54a51d58182cfcb82829747aeeb8fdc2a372699064cae768e57c26",
+  "counts": {
+    "movie": 1000,
+    "name_values": 3525,
+    "tv": 100
+  },
+  "different_normalized_values": {
+    "movie": 19
+  },
+  "empty_normalized_values": 0,
+  "nonempty_distinct_kind_year_name_keys": 2405,
+  "ambiguous_kind_year_name_keys": 0,
+  "source_records_preserved": 1100,
+  "exported_real_records": 0,
+  "production_files_changed": 0
+}
