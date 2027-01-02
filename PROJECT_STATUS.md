@@ -297,3 +297,7 @@ Kullanıcı §20 planını onayladı. Yalnız `arc-rebuild`, mevcut kabul edilmi
 ### Compile-only CI kaydı
 
 Kaynak commit `df3548427ba5063fab28869eb87094278ab9f0fb`, [run 53315232117](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53315232117), job 165111179950: checkout/JDK ve tam sabit TV source generation **success**, yeni consent/health/metadata regression ve Node sentetik sözleşme adımı **success**, SDK/native **success**; FullTvDebug Kotlin/Java compile-only devam ediyor. Önceki başarılı testler yeniden çalıştırılmadı, APK workflow'u tetiklenmedi. Nihai compile ve APK yokluğu kontrolü bekleniyor; gerçek TV/QuickJS testi yapılmış sayılmaz.
+
+### Compile-only kesin sonuç ve imzalı güncelleme onayı
+
+[53315232117](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53315232117) completed/success; kaynak `df3548427ba5063fab28869eb87094278ab9f0fb`. Yeni 32/32 ve sentetik JS sözleşmesi başarılı; gerçek TV/Android QuickJS testi değildir. Kullanıcı ayrı kalıcı imzalı fullTvDebug güncellemesini onayladı; eski 1569'dan yüksek versionCode gerekir (beklenen yeni run_number 2: 1570). Mevcut dört Secret, sertifika pini, paket kimliği, senkron motoru/yedeği korunur. APK workflow doğrulamasına yeni consent/health/metadata sınıfları eklenmiştir; önceki regresyonlar yeniden çalıştırılmaz. Metadata kataloğu **11 film / 4 dizi ile sınırlıdır**; bu görevde katalog yenilenmez veya kapsam genişletilmez. Üretim toplu inceleme listesi boş kalır, yeni kaynak etkinleştirilmez. Gerçek TV testi beklenir; APK tamamlanmadan başarı sayılmaz.
