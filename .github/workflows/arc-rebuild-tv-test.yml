@@ -82,7 +82,7 @@ jobs:
           ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          # Required compilation only; do not repeat the successful 20/20, 30/30 or 24/24 regressions.
+          # Required compilation only; do not repeat the successful 20/20, 30/30, 24/24 or 32/32 regressions.
           ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
             -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
@@ -163,7 +163,7 @@ jobs:
           badging = (root / "arc-tv-badging.txt").read_text()
           version = re.search(r"versionCode='(\d+)'", badging)
           expected_version = int(os.environ["ARC_TV_TEST_VERSION_CODE"])
-          assert version and int(version.group(1)) == expected_version and expected_version >= 1569
+          assert version and int(version.group(1)) == expected_version and expected_version > 1569
           print("Permanent certificate SHA-256:", current)
           print("Arc-TV Test versionCode:", expected_version)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -186,6 +186,11 @@ jobs:
                   "ArcSyncBudget", "ArcSyncBudget$Phase", "ArcSyncBudget$End", "ArcSyncDiagnostics",
               )
           } | {
+              "com/nuvio/tv/core/plugin/ArcReviewedSourcePolicy",
+              "com/nuvio/tv/core/plugin/PluginManager",
+              "com/nuvio/tv/core/plugin/PluginManager$ArcReview",
+              "com/nuvio/tv/core/health/ArcCandidateHealth",
+              "com/nuvio/tv/data/repository/LocalSeriesLibraryMetadata",
               "com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy",
               "com/nuvio/tv/ArcExoReport", "com/nuvio/tv/core/auth/AuthManager",
               "com/nuvio/tv/ui/lists/ArcShelfSync",
