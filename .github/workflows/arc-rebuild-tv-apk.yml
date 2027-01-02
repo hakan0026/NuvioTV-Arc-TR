@@ -51,7 +51,7 @@ jobs:
       - name: Compile TV packaging prerequisites
         run: |
           set -euo pipefail
-          # Required compilation only; do not repeat the 20/20 or 30/30 regressions.
+          # Required compilation only; do not repeat the successful 20/20, 30/30 or 24/24 regressions.
           ./gradlew --no-daemon --no-parallel --max-workers=1 \
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
             :app:compileFullTvDebugKotlin :app:compileFullTvDebugJavaWithJavac --stacktrace
@@ -103,7 +103,28 @@ jobs:
           "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/arc-tv-manifest.txt"
           grep -E 'android:allowBackup.*(0x0$|="false")' "$RUNNER_TEMP/arc-tv-manifest.txt"
           grep -F 'android.intent.category.LEANBACK_LAUNCHER' "$RUNNER_TEMP/arc-tv-manifest.txt" > /dev/null
-          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/arc-tv-certs.txt"
+          python3 - <<'PY'
+          import os, pathlib, re
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          certs = (root / "arc-tv-certs.txt").read_text()
+          previous = "59b2f9d380c6128dbe819ce40ffd953e0f8b24430ee287cbdb6862329f28b23b"
+          actual = set(re.findall(r"certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", certs))
+          assert len(actual) == 1, "Expected one verified signer certificate"
+          current = next(iter(actual)).lower()
+          badging = (root / "arc-tv-badging.txt").read_text()
+          version = re.search(r"versionCode='(\d+)'", badging)
+          assert version and int(version.group(1)) >= 1568, "Version code must not downgrade previous APK"
+          compatible = current == previous
+          result = "MATCH" if compatible else "MISMATCH"
+          print("Previous certificate SHA-256:", previous)
+          print("Current certificate SHA-256:", current)
+          print("Previous APK signature compatibility:", result)
+          if not compatible:
+              print("::warning::Different signer: cannot update the previous APK in-place. Preserve installed app and data.")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"- Previous certificate SHA-256: {previous}\n- Current certificate SHA-256: {current}\n- In-place signature compatibility: {result}; versionCode {version.group(1)}\n")
+          PY
           printf 'Package: com.nuvio.tv.test.arc.tv; Leanback required; touchscreen optional; backup disabled; APK signature verified.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify ARM ELF libraries and real DEX class definitions
         run: |
@@ -118,6 +139,7 @@ jobs:
                   "ArcTvLocalAudioPolicy$Session", "AuthorizedLocalMergedSource",
                   "ArcLocalAudioMeasure", "ArcTvLocalAudioActionsKt",
                   "PlayerRuntimeController", "ArcDubLab", "ArcDubClock", "ArcDubMix",
+                  "ArcSyncBudget", "ArcSyncBudget$Phase", "ArcSyncBudget$End", "ArcSyncDiagnostics",
               )
           } | {
               "com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy",
@@ -152,7 +174,8 @@ jobs:
               assert len(files) == len(set(files)), "Duplicate ZIP entries"
               for abi, elf_class, machine in [("arm64-v8a", 2, 183), ("armeabi-v7a", 1, 40)]:
                   libraries = [f for f in files if f.startswith("lib/" + abi + "/") and f.endswith(".so")]
-                  assert libraries, "Missing ABI: " + abi
+                  assert len(libraries) >= 26, "Missing ARM libraries relative to prior verified APK: " + abi
+                  print("ARM libraries:", ", ".join(sorted(libraries)))
                   for f in libraries:
                       with z.open(f) as so:
                           h = so.read(20)
