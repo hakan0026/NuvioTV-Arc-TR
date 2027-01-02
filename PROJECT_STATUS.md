@@ -363,3 +363,10 @@ Kullanıcı planı ve kaynak geliştirmesini onayladı: 1570'in çalışan otoma
 - Yerel Java 21 compiler API **45/45 PASS**, yeni yetkili profil belge tercihleri, receipt exact binding/dedup, canonical metadata/cache/ordinal, 3003 ayrı failure kind. Bu saf sentetik testler Android SAF/DPAD veya Media3 cihaz oynatma değildir.
 - Python **49/49 PASS**, statik yapılandırma ve sentetik output-metadata split koşulları, yanlış ABI/universal/package/variant/missing split reddi, gerekli sınıf keep içeriği. Gerçek APK imzası/DEX/ELF/boyut değil. Workflow YAML parse ve yerel generated TV UI patch anchor fixture PASS. Önceki başarılı 20/20,30/30,24/24,32/32,19/19 tekrar çalıştırılmadı.
 - Yalnız yeni regresyonları ve FullTvDebug Kotlin/Java compile-only içeren mevcut compile workflow güncellenir. Android CI nihai sonucu beklenir. APK yok; 1570 gerçek cihaz kabulü korunur, release ancak ayrıca açık kullanıcı onayıyla paketlenir.
+
+
+## 25 — İlk ayrı imzalı TV Release APK isteği (2027-01-02)
+
+- [Compile-only 53330844473](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53330844473), job 165160797098, kaynak `d127a168ff8cae032b2d42b5fac109fc9de10fb9`: **completed/success**. Checkout, kaynak hazırlığı, yeni 45/45 Java + 49/49 paketleme sözleşmesi regresyon adımı, SDK/native hazırlığı ve FullTvDebug Kotlin/Java compile-only adımı başarılı; APK yok. Önceki testler tekrarlanmadı.
+- Kullanıcı yalnız ARM64 ve ARMv7 optimize fullTvRelease paketleme için açık onay verdi; önceki 1570 gerçek cihaz geri dönüş noktası korunur. Beklenen 1571 (aynı imzalı workflow'un monoton sayacı; daha önce ayrılmışsa sonraki değer). Mevcut paket kimliği, dört Secret, sabit sertifika pini, MediaSource ve eski motor yedeği değişmez.
+- Manual dispatch erişimi yerine mevcut tek iş akışının push build-request yolu açık `build_type=release` son satırıyla seçilir; eksik/geçersiz modda derleme başlamadan durur. 1570 uygulaması veya eski artifact kaydı değiştirilmez. R8/ortak kaynak ve ABI ayrımı gerçek çıktı doğrulamasına tabi; iki APK doğrulanmadan yayın yok. 115 MB üstü ise kabul kapısı yayınlamayı durdurur ve gerçek boyut kararı kullanıcıya bırakılır. Gerçek TV testi bekleniyor.
