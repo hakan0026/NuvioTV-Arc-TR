@@ -165,3 +165,9 @@ Kullanıcı kök neden planını onayladı. Yalnız `arc-rebuild`; önceki 20/20
 ### Android CI — ilk kontrol ve derleyici düzeltmesi
 
 Kaynak commit `9541d474bc1213aa28467ade5d729f52a3bce77b`, run [53293069200](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53293069200) / job 165041687056: checkout/JDK/sabit kaynak hazırlığı, yeni 24/24 regresyon ve SDK/native başarılı; Kotlin adımı failure. Üretilen ArcDubLab'de eksik `mutableStateOf` importu ve buna bağlı tip çözümleme hataları. Tam nitelikli Compose başvuruları kullanıldı; geçerli ses sırasında bekleyen yeni seçim manuel ayarla iptal edilirse pending işareti de temizlenir, aktif birleşik motor etiketi Compose state ile güncellenir. Aynı 24/24 politikası değişmedi, retry yalnız compile-only; yeni APK yok. İkinci CI sonucu bekleniyor.
+
+### Nihai Android compile-only kabulü
+
+Düzeltme commit'i `1b01e30c895713cda836e613a0407d52909a109e`, run [53293685801](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53293685801), job 165043608259: **completed / success**. Checkout, JDK17, sabit TV kaynak üretimi, SDK/native, `:app:compileFullTvDebugKotlin` ve `:app:compileFullTvDebugJavaWithJavac` başarılı; APK varlığı kontrolü de aynı adımda başarılı. İlk run'da başarıyla tamamlanan yeni 24/24 regresyon bu compile-only tekrarında bilinçli skipped; önceki 20/20 ve 30/30 testler tekrarlanmadı. Yeni APK veya mobil varyant yok. Kullanıcının 4K/HDR/Dolby/DTS/MPV ve hesap/listeler/güvenlik kapsamı korunmuş, fiziksel TV çıkışı ve performansı ayrıca cihaz testi gerektiriyor. Normal oynatma için cihazın etkin motoru yeni tanılama kaydında görülecek; eski cihaz testinin gerçek motor/3003 zinciri kayıtsız olduğundan kesin teşhis edilmedi.
+
+**Durum:** Senkron kaynak düzeltmesi ve compile-only kabulü tamamlandı. APK üretimi veya boyut optimizasyonu için kullanıcı onayı beklenir; otomatik sonraki görev yok.
