@@ -217,13 +217,13 @@ def patch(player_dir):
             rememberWorking()
         }''')
     once("        val response = error.findInvalidResponseCodeException()\n        val prefix", """        sound?.let {
-            safeError = "Harici ses · " + ArcSyncDiagnostics.error(it,error)
+            safeError = "Harici ses · " + ArcSyncDiagnostics.error(it,error, "external-audio")
             android.util.Log.w("ArcSync",safeError)
         }
         val response = error.findInvalidResponseCodeException()
         val prefix""")
     once("        setDiagnosticScope(movie)\n        val d = ArcAudioDiagnostic()", """        setDiagnosticScope(movie)
-        safeError = "Ana video · " + ArcSyncDiagnostics.error(movie,error)
+        safeError = "Ana video · " + ArcSyncDiagnostics.error(movie,error, "video")
         android.util.Log.w("ArcSync",safeError)
         val d = ArcAudioDiagnostic()""")
     once('        return if (diagnosticScope()) report else ""', '''        val current = if (diagnosticScope()) report else ""

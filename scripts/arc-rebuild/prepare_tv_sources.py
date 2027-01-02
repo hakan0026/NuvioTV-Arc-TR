@@ -133,6 +133,8 @@ def main():
             encoding="utf-8")
         from patch_tv_sync import patch
         patch(player_dir)
+        from patch_source_safety import patch as patch_safety
+        patch_safety(Path.cwd())
     print("TV source preparation contract passed (no APK packaging)")
 
 

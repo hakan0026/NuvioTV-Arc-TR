@@ -26,6 +26,12 @@ internal fun ArcTvLocalAudioActions(controller: PlayerRuntimeController) {
         enabled = !engine.busy
     )
     PanelActionRow(engine.status, {}, enabled = false)
+    if (engine.canRetryHealth()) {
+        PanelActionRow(engine.healthSummary, {}, enabled = false)
+        PanelActionRow("Yerel adayı elle yeniden dene", { engine.retryHealth() })
+        PanelActionRow("Aday beklemesini geri al", { engine.undoHealth() })
+        if (engine.modeSelected) PanelActionRow("Ses çalışıyor · doğrula", { engine.confirmHealthWorking() })
+    }
     if (engine.modeSelected) {
         PanelActionRow("Orijinal sese dön (deneysel motoru kapat)", { engine.original() })
         PanelActionRow("Otomatik gecikmeyi ölç", { engine.measure(explicit = true) }, enabled = !engine.busy)

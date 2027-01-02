@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
+import com.nuvio.tv.core.health.ArcCandidateHealth
 
 /** An experimental opt-in, per authorized local document; no plugin, network or account lookup. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -45,6 +46,61 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     private var watchdog: Job? = null
     private var candidatePending = false
     private var lastDiagnostic by mutableStateOf("")
+    private var lastFailedVideo: Uri? = null
+    private var lastFailedAudio: Uri? = null
+    private var lastHealthKey: String? = null
+    var healthSummary by mutableStateOf("")
+        private set
+    private fun healthKey(video: Uri, audio: Uri, v: String, a: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(listOf(key(video), key(audio), v, a).joinToString("|").toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    private fun health(k: String): ArcCandidateHealth.Record {
+        val state = runCatching {
+            ArcCandidateHealth.State.valueOf(prefs.getString("health_state_$k", "UNVERIFIED") ?: "UNVERIFIED")
+        }.getOrDefault(ArcCandidateHealth.State.UNVERIFIED)
+        val until = prefs.getLong("health_until_$k", 0L)
+            .coerceAtMost(System.currentTimeMillis() + ArcCandidateHealth.COOLDOWN_MS)
+        return ArcCandidateHealth.Record(state, prefs.getInt("health_count_$k", 0), until)
+    }
+    private fun rememberFailure(video: Uri, audio: Uri, state: ArcCandidateHealth.State) {
+        if (state == ArcCandidateHealth.State.UNVERIFIED) return
+        val v = primaryStamp ?: return
+        val a = externalStamp ?: return
+        val k = healthKey(video, audio, v, a)
+        val r = ArcCandidateHealth.failure(health(k), state, System.currentTimeMillis())
+        prefs.edit().putString("health_state_$k", r.state.name)
+            .putInt("health_count_$k", r.failures).putLong("health_until_$k", r.until).apply()
+        lastFailedVideo = video
+        lastFailedAudio = audio
+        lastHealthKey = k
+        healthSummary = when (r.state) {
+            ArcCandidateHealth.State.PERMISSION -> "İzin gerekli · otomatik deneme yok"
+            ArcCandidateHealth.State.UNSUPPORTED -> "Desteklenmeyen biçim · ${r.failures}/2"
+            else -> "Geçici hata · ${r.failures}/2"
+        } + if (r.until > System.currentTimeMillis()) " · 15 dk otomatik bekleme" else ""
+    }
+    fun canRetryHealth(): Boolean = local() && !busy &&
+        lastFailedVideo?.toString() == owner.currentStreamUrl && lastFailedAudio != null
+    fun retryHealth() {
+        if (!canRetryHealth()) return
+        // Explicit user action still goes through the document grant and full prepare checks.
+        choose(lastFailedAudio)
+    }
+    fun confirmHealthWorking() {
+        if (!canRetryHealth() || !policy.active() || external != lastFailedAudio ||
+            attachedPlayer?.isPlaying != true) return
+        val k = lastHealthKey ?: return
+        prefs.edit().putString("health_state_$k", ArcCandidateHealth.State.WORKING.name)
+            .remove("health_count_$k").remove("health_until_$k").apply()
+        healthSummary = "Kullanıcı tarafından çalışıyor olarak doğrulandı"
+    }
+    fun undoHealth() {
+        if (!canRetryHealth()) return
+        val k = lastHealthKey ?: return
+        prefs.edit().remove("health_state_$k").remove("health_count_$k").remove("health_until_$k").apply()
+        healthSummary = "Bekleme kaldırıldı · izin ve biçim yeniden doğrulanacak"
+    }
     private var timing by mutableStateOf("")
 
     private fun now() = SystemClock.elapsedRealtime()
@@ -386,7 +442,7 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     fun error(player: ExoPlayer, error: PlaybackException): Boolean {
         if (!local() || owner._exoPlayer !== player || owner.isReleasingPlayer) return false
         if (attachedPlayer !== player || !policy.requested()) {
-            lastDiagnostic = "video · " + ArcSyncDiagnostics.error(player, error)
+            lastDiagnostic = "video · " + ArcSyncDiagnostics.error(player, error, "video")
             Log.w("ArcLocalAudio", lastDiagnostic)
             return false
         }
@@ -395,7 +451,19 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         val known = if (evidence == null) null else generateSequence<Throwable>(error) { it.cause }
             .take(8).firstOrNull { it === evidence.first }?.let { evidence.second }
         val source = ArcTvLocalAudioPolicy.failureSource(true, known, mime)
-        val report = "$source · " + ArcSyncDiagnostics.error(player, error)
+        val role = when (source) {
+            "video" -> "video"
+            "harici ses" -> "external-audio"
+            else -> "merged"
+        }
+        // Attribute health only to a proven child, not to the whole provider or merged ambiguity.
+        if (role == "external-audio") {
+            val video = primary
+            val audio = external
+            if (video != null && audio != null)
+                rememberFailure(video, audio, ArcCandidateHealth.classify(error.errorCode, ArcSyncDiagnostics.httpStatus(error)))
+        }
+        val report = "$source · " + ArcSyncDiagnostics.error(player, error, role)
         lastDiagnostic = report
         Log.w("ArcLocalAudio", report)
         if (owner.isInBackground) {
@@ -473,6 +541,14 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         if (v == null || a == null || v != prefs.getString("pairVideo_$k", null) ||
             a != prefs.getString("pairAudio_$k", null)) {
             clearRecord(video)
+            return
+        }
+        val kHealth = healthKey(video, audio, v, a)
+        if (!ArcCandidateHealth.canAuto(health(kHealth), System.currentTimeMillis(), true)) {
+            lastFailedVideo = video
+            lastFailedAudio = audio
+            lastHealthKey = kHealth
+            healthSummary = "Yerel aday geçici olarak otomatik seçim dışında · yeniden dene veya geri al"
             return
         }
         external = audio

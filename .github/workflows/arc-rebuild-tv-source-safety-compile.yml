@@ -1,0 +1,69 @@
+name: Arc Rebuild TV source safety compile only
+on:
+  push:
+    branches: [arc-rebuild]
+    paths:
+      - '.github/workflows/arc-rebuild-tv-source-safety-compile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arc-rebuild-tv-source-safety-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compile-tv:
+    if: github.ref == 'refs/heads/arc-rebuild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Prepare pinned TV common sources (no catalog refresh)
+        run: |
+          set -euo pipefail
+          python3 scripts/arc-rebuild/prepare_tv_sources.py
+          test ! -e app/src/main/java/com/nuvio/tv/PhoneTestPad.kt
+          test -e app/src/main/java/com/nuvio/tv/ArcLegacyDeviceReport.kt
+      - name: New consent candidate health and metadata regression
+        if: ${{ !contains(github.event.head_commit.message, '[compile-retry]') }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          javac -encoding UTF-8 -d "$tmp" \
+            app/src/main/java/com/nuvio/tv/core/plugin/ArcReviewedSourcePolicy.java \
+            app/src/main/java/com/nuvio/tv/core/health/ArcCandidateHealth.java \
+            app/src/main/java/com/nuvio/tv/data/repository/LocalSeriesMetadataIndex.java \
+            app/src/main/java/com/nuvio/tv/data/repository/LocalSeriesLibraryMetadata.java \
+            tests/arc-rebuild/ArcSourceSafetyRegression.java
+          java -cp "$tmp" ArcSourceSafetyRegression
+          node tests/arc-rebuild/arc_plugin_contract.cjs
+      - name: Android SDK and required native dependencies
+        run: |
+          set -euo pipefail
+          java -version
+          test -n "${ANDROID_HOME:-}"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+            sdkmanager "platforms;android-36"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+      - name: Compile FullTvDebug Kotlin and Java only
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:compileFullTvDebugKotlin :app:compileFullTvDebugJavaWithJavac --stacktrace
+          test ! -d app/build/outputs/apk || test -z "$(find app/build/outputs/apk -name '*.apk' -print -quit)"
+          printf 'FullTvDebug Kotlin/Java compiled; no APK or mobile variant built.\n' >> "$GITHUB_STEP_SUMMARY"

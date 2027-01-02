@@ -82,7 +82,7 @@ public final class LocalSeriesLibraryMetadata {
         }
 
         public Diagnostic query(String title, String year, String season, String episode) {
-            return set(match(title,year,season,episode,null));
+            return set(match(title,year,season,episode,null,null,null));
         }
 
         /** Explicitly supplied already-present personal-series previews; no repository call. */
@@ -107,15 +107,14 @@ public final class LocalSeriesLibraryMetadata {
             if (snapshot==null) return State.NO_COLLECTION;
             String year=previewYear(item.releaseInfo);
             if (year==null) return State.MISSING_YEAR;
-            return match(item.title,year,"","",item.imdbId);
+            return match(item.title,year,item.season,item.episode,item.imdbId,item.tmdbId,previewKind(item.type));
         }
 
-        private State match(String name,String year,String season,String episode,String expectedImdb) {
+        private State match(String name,String year,String season,String episode,String expectedImdb,String expectedTmdb,Kind kind) {
             if (snapshot==null) return State.NO_COLLECTION;
             try {
                 int y=number(year);
-                Query q = new Query(name,y,null,expectedImdb==null || expectedImdb.isEmpty()
-                        ? null : new ExternalIds(expectedImdb,null));
+                Query q = new Query(name,y,kind,new ExternalIds(optionalId(expectedImdb),optionalId(expectedTmdb)));
                 boolean hasSeason=season!=null&&!season.isEmpty();
                 boolean hasEpisode=episode!=null&&!episode.isEmpty();
                 if (hasSeason!=hasEpisode) return State.INVALID_QUERY;
@@ -133,15 +132,27 @@ public final class LocalSeriesLibraryMetadata {
     }
 
     public static final class Preview {
-        public final String type,title,releaseInfo,imdbId;
+        public final String type,title,releaseInfo,imdbId,tmdbId,season,episode;
         public Preview(String type,String title,String releaseInfo,String imdbId) {
+            this(type,title,releaseInfo,imdbId,null,null,null);
+        }
+        public Preview(String type,String title,String releaseInfo,String imdbId,String tmdbId,String season,String episode) {
             this.type=type; this.title=title; this.releaseInfo=releaseInfo; this.imdbId=imdbId;
+            this.tmdbId=tmdbId; this.season=season; this.episode=episode;
         }
     }
 
     public static boolean isSeries(String type) {
-        return "series".equalsIgnoreCase(type)||"tv".equalsIgnoreCase(type)||"show".equalsIgnoreCase(type);
+        return "series".equalsIgnoreCase(type)||"tv".equalsIgnoreCase(type)||"show".equalsIgnoreCase(type)
+                || previewKind(type)==Kind.ANIMATION;
     }
+
+    private static Kind previewKind(String type) {
+        return "anime".equalsIgnoreCase(type) || "animation".equalsIgnoreCase(type)
+            ? Kind.ANIMATION : null;
+    }
+
+    private static String optionalId(String s) { return s==null || s.isEmpty() ? null : s; }
 
     /** The starting year of an explicit release-year range, never a guess from filenames. */
     private static String previewYear(String value) {
