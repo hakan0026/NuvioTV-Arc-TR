@@ -126,8 +126,10 @@ def main():
     require(bool(tools),"Missing Android build tools")
     selected=select(pathlib.Path("app/build/outputs/apk"))
     sizes={abi:inspect(apk,abi,version,pin,tools[-1].parent) for abi,apk in selected.items()}
-    # Size target is a measurement gate, not grounds for removing functionality silently.
-    require(all(v<=115_000_000 for v in sizes.values()),"Size target exceeded; review measurements before publishing")
+    # Preserve the 115 MB optimization goal; temporary user-approved publication limit is 120 MB.
+    if any(v>115_000_000 for v in sizes.values()):
+        print("Optimization target (115 MB) exceeded; further size optimization remains pending.")
+    require(all(v<=120_000_000 for v in sizes.values()),"Size acceptance limit (120 MB) exceeded; review measurements before publishing")
     out=pathlib.Path("verified-tv-release")
     out.mkdir(exist_ok=False)
     for abi,apk in selected.items(): shutil.copyfile(apk,out/f"Arc-TV-Test-{abi}.apk")
