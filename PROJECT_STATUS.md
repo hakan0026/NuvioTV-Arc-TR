@@ -305,3 +305,7 @@ Kaynak commit `df3548427ba5063fab28869eb87094278ab9f0fb`, [run 53315232117](http
 ### Kalıcı imzalı Arc-TV Test güncellemesi — CI başlatıldı
 
 [Run 53317213524](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53317213524), job 165117421203, run_number 2, kaynak `3f464ef57657d34e0cd6931ea56bcb3206faa107` (başarılı df354842… uygulama kaynağı + belge ve DEX paket doğrulama değişikliği). Dört Secret ve sabit sertifika pini ön kontrolü SUCCESS; hedef versionCode 1570, yalnız fullTvDebug. Kaynak hazırlığı devam ediyor; manifest/DEX/ARM/imza ve artifact nihai sonucu beklenir. Telefon, katalog yenileme, yeni kaynak, boyut optimizasyonu veya tekrar regresyon yok. Mevcut TCL C6K kurulumu korunur; APK üretimi tamamlanmış sayılmaz.
+
+## 22. Arc-TV Test 1570 — TCL C6K gerçek cihaz geri bildirimi (2 Ocak 2027)
+
+Kullanıcı 1570'i gerçek TCL C6K üzerinde test etti: otomatik dublaj senkronu sorunsuz; toplu kaynak seçimi çalışmıyor; önceki 20 yerine 14 kaynak listeleniyor ve tek tek elle seçim gerekiyor; iki adaydan sonra dublaj bulunamadı mesajı; Esrarengiz Kasaba sorunu sürüyor. Bunlar kullanıcı gözlemleridir; cihazda aday listesi, izin snapshot, zaman/hata kodları ve metadata akışı henüz belgelenmedi. Önceki 32/32 sentetik testler gerçek cihaz başarısı değildir. Çalışan senkron korunur; yeni görev bu genel UI/diagnostic ve metadata sorunlarının yetkili/sentetik örneklerle incelenmesidir. Erişim hakkı doğrulanmamış kaynaklar etkinleştirilmez; katalog 11 film/4 dizi kalır; yeni APK yok.
