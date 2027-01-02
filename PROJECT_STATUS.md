@@ -109,3 +109,11 @@ Kullanıcı kaynak geliştirmesi ve gerçek Android compile-only onayı verdi; t
 - Yerelde `scripts/arc-rebuild/prepare_tv_sources.py --check-only` başarıyla geçti; mevcut pin doğrulandı, shell/Python syntax ve TV-only ayrımı kontrol edildi. JDK 21 compiler modülüyle `tests/arc-rebuild/ArcTvRebuildRegression.java` **20/20** politika kontrolü başarılı. Bunlar gerçek Android Media3 runtime testleri değil. Android SDK/JDK17/Gradle compile-only `.github/workflows/arc-rebuild-tv-compile.yml` yeni kontrolü bekliyor: `:app:compileFullTvDebugKotlin` ve `:app:compileFullTvDebugJavaWithJavac`, SDK 36, APK assemble/package/upload yok. Başarılı eski 18 bağımsız regresyon gereksiz tekrarlanmadı.
 
 **Bekleyen:** bu commit'in gerçek Android compile sonucu ve kullanıcı onayı. Mobil varyantı derleme, tam APK üretme veya sonraki göreve geçme.
+
+## 11. FullTvDebug Android compile-only sonucu — 2 Ocak 2027
+
+GitHub Actions run 53219095132, job 164805231825 (`compile-tv`), kaynak commit `ea4879ee9ec7a6353224ef63b7ffe0b88dbbd279`: completed / success. `Compile FullTvDebug Kotlin and Java only` adımı başarılı; Kotlin ve Java compile görevlerinin ortak CI adımı, Android SDK/native önkoşulları ve Gradle uyumluluğu geçti. Önceki 20/20 regresyon sonucu korundu, yeniden çalıştırılmadı. APK paketleme ve mobil derleme başlatılmadı. Gerçek TV runtime, kumanda ve aktif MediaSource senkronizasyonu henüz doğrulanmadı.
+
+Derleme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53219095132
+
+**Güncel durum:** Android compile-only kabulü tamamlandı. Kullanıcı onayı bekleniyor; sonraki göreve otomatik geçilmez. Eski dal korunur.
