@@ -1,0 +1,38 @@
+name: Arc-TV Test signing diagnostic (no APK)
+on:
+  push:
+    branches: [arc-rebuild]
+    paths:
+      - '.github/workflows/arc-rebuild-signing-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arc-rebuild-signing-diagnostic
+  cancel-in-progress: false
+jobs:
+  signing-diagnostic:
+    if: github.ref == 'refs/heads/arc-rebuild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Diagnose signing in memory; fixed result codes only
+        env:
+          ARC_TV_KEYSTORE_BASE64: ${{ secrets.ARC_TV_KEYSTORE_BASE64 }}
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          java -XX:-HeapDumpOnOutOfMemoryError -XX:ErrorFile=/dev/null scripts/arc-rebuild/SyncPilotSigningDiagnostic.java scripts/arc-rebuild/syncpilot-signer.sha256 2>/dev/null
