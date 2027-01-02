@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import android.os.SystemClock
+import kotlinx.coroutines.async
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +41,63 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     private var primaryStamp: String? = null
     private var externalStamp: String? = null
     private var auto: Job? = null
+    private var budget: ArcSyncBudget? = null
+    private var watchdog: Job? = null
+    private var candidatePending = false
+    private var lastDiagnostic by mutableStateOf("")
+    private var timing by mutableStateOf("")
+
+    private fun now() = SystemClock.elapsedRealtime()
+    fun engineLabel(player: ExoPlayer?): String? {
+        if (!modeSelected || player == null || attachedPlayer !== player || !matches(player)) return null
+        return if (policy.active()) "ExoPlayer · deneysel MediaSource (birleşik)"
+            else "ExoPlayer · deneysel MediaSource (harici iz hazırlanıyor)"
+    }
+    fun diagnosticReport(): String = listOf(
+        "Hesaplanan ses kayması: ${policy.delayMs()} ms", timing, lastDiagnostic
+    ).filter { it.isNotBlank() }.joinToString("\n")
+
+    private fun finishBudget(end: ArcSyncBudget.End) {
+        budget?.let { it.finish(end, now()); timing = it.report(now()) }
+        watchdog?.cancel()
+    }
+    private fun startBudget(): ArcSyncBudget {
+        finishBudget(ArcSyncBudget.End.CANCELLED)
+        auto?.cancel()
+        val current = ArcSyncBudget(now())
+        budget = current
+        timing = current.report(now())
+        watchdog = owner.scope.launch {
+            while (budget === current && current.running(now())) {
+                timing = current.report(now())
+                delay(minOf(250L, current.remaining(now())).coerceAtLeast(1L))
+            }
+            if (budget !== current || current.end() != ArcSyncBudget.End.TIMEOUT) return@launch
+            timing = current.report(now())
+            auto?.cancel()
+            action?.cancel()
+            busy = false
+            if (candidatePending) {
+                ++operation
+                candidatePending = false
+                if (policy.requested() && !policy.active() && modeSelected) {
+                    val p = owner._exoPlayer
+                    if (p != null && attachedPlayer === p) rollback(p, "60 sn işlem sınırı")
+                    else disable("60 sn işlem sınırı · orijinal ses")
+                } else status = "60 sn işlem sınırı · mevcut ses ve ayar korundu"
+            } else status = "60 sn işlem sınırı · mevcut ses ve ayar korundu"
+        }
+        return current
+    }
+    // Await with an independent job: a blocked platform call cannot hold up the deadline
+    // or deliver a late result. The OS may still need time to release its IO/codec.
+    private suspend fun <T> within(current: ArcSyncBudget, block: suspend () -> T): T? {
+        val remaining = current.remaining(now())
+        if (remaining == 0L) return null
+        val job = owner.scope.async { block() }
+        return try { withTimeoutOrNull(remaining) { job.await() } }
+        finally { job.cancel() }
+    }
     private var action: Job? = null
     private var operation = 0L
     private var pendingRestore = true
@@ -78,10 +137,13 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         if (!grant(uri)) { status = "Yerel ses izni yok"; return }
         action?.cancel()
         val request = ++operation
+        val current = startBudget()
+        candidatePending = true
         val video = Uri.parse(owner.currentStreamUrl)
         busy = true
         status = "Yerel ses doğrulanıyor"
         action = owner.scope.launch {
+            var handedOff = false
             try {
                 // The system picker may pause/release the player. Wait for the same document to resume.
                 val player = withTimeoutOrNull(20_000L) {
@@ -98,7 +160,8 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
                     if (request == operation) status = "Oturum hazır değil; tekrar seçin"
                     return@launch
                 }
-                val candidate = AuthorizedLocalMergedSource.prepare(ctx, video, uri)
+                val candidate = within(current) { AuthorizedLocalMergedSource.prepare(ctx, video, uri) }
+                if (!current.running(now()) || candidate == null) return@launch
                 if (request != operation || owner._exoPlayer !== player || owner.currentStreamUrl != video.toString() ||
                     owner.isInBackground || owner.isReleasingPlayer) return@launch
                 if (candidate is AuthorizedLocalMergedSource.Outcome.Rejected) {
@@ -113,12 +176,22 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
                 external = uri
                 readyCandidate = ready
                 policy.request(0, false)
+                current.phase(ArcSyncBudget.Phase.BUFFER, now())
                 modeSelected = true
                 status = "MediaSource hazırlanıyor"
+                handedOff = true
                 restart(player)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (request == operation) status = "Yerel ses doğrulanamadı" }
-            finally { if (request == operation) busy = false }
+            finally {
+                if (request == operation) {
+                    busy = false
+                    if (!handedOff && current.running(now())) {
+                        candidatePending = false
+                        finishBudget(ArcSyncBudget.End.CANCELLED)
+                    }
+                }
+            }
         }
     }
 
@@ -126,9 +199,15 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     suspend fun sourceFor(player: ExoPlayer, url: String): MediaSource? {
         if (!local(url)) return null
         val video = Uri.parse(url)
-        check(AuthorizedLocalMergedSource.verifyPrimary(ctx, video)) { "Invalid authorized local video" }
+        val verifying = budget?.takeIf { it.running(now()) }
+        val verified = if (verifying != null) within(verifying) { AuthorizedLocalMergedSource.verifyPrimary(ctx, video) }
+            else AuthorizedLocalMergedSource.verifyPrimary(ctx, video)
+        check(verified == true) { "Invalid or timed-out authorized local video" }
         if (primary != video) {
             auto?.cancel()
+            finishBudget(ArcSyncBudget.End.CANCELLED)
+            budget = null
+            candidatePending = false
             policy.stop(policy.generation())
             primary = video
             external = null
@@ -136,10 +215,19 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
             modeSelected = false
             pendingRestore = true
         }
-        primaryStamp = fingerprint(video)
+        val preparing = budget?.takeIf { it.running(now()) }
+        primaryStamp = if (preparing != null) within(preparing) { fingerprint(video) } else fingerprint(video)
         if (pendingRestore) {
             pendingRestore = false
-            restore(video)
+            if (prefs.contains("audio_${key(video)}")) {
+                val current = startBudget()
+                candidatePending = true
+                within(current) { restore(video) }
+                if (!policy.requested()) {
+                    candidatePending = false
+                    finishBudget(ArcSyncBudget.End.CANCELLED)
+                }
+            }
         }
         val audio = external
         if (policy.requested() && audio != null) {
@@ -147,12 +235,20 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
             val candidate = if (current != null &&
                 AuthorizedLocalMergedSource.readableDocument(ctx, video) &&
                 AuthorizedLocalMergedSource.readableDocument(ctx, audio)) current
-            else AuthorizedLocalMergedSource.prepare(ctx, video, audio)
+            else {
+                val activeBudget = budget?.takeIf { it.running(now()) }
+                if (activeBudget != null) within(activeBudget) { AuthorizedLocalMergedSource.prepare(ctx, video, audio) }
+                else AuthorizedLocalMergedSource.prepare(ctx, video, audio)
+            }
             if (candidate is AuthorizedLocalMergedSource.Outcome.Ready) {
                 // New MediaPeriods for every rebuild; keep user's delay but require track confirmation again.
                 auto?.cancel()
                 policy.request(policy.delayMs(), policy.manual())
-                externalStamp = fingerprint(audio)
+                val activeBudget = budget?.takeIf { it.running(now()) }
+                externalStamp = if (activeBudget != null) within(activeBudget) { fingerprint(audio) } else fingerprint(audio)
+                if (!policy.requested()) return AudioDelayMediaSource(
+                    AuthorizedLocalMergedSource.localVideoSource(ctx, video), owner.audioDelayUs::get)
+                activeBudget?.phase(ArcSyncBudget.Phase.BUFFER, now())
                 durationUs = candidate.durationUs
                 attachedPlayer = player
                 loadEvidence = null
@@ -174,12 +270,17 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     fun manual(ms: Int): Boolean {
         if (!local() || !policy.requested()) return false
         if (policy.manual(policy.generation(), ms)) {
+            if (busy) { ++operation; action?.cancel(); busy = false }
             auto?.cancel()
+            if (policy.active()) finishBudget(ArcSyncBudget.End.MANUAL)
             owner.applyEffectiveAudioDelay()
-            status = "Manuel: ${policy.delayMs()} ms (harici ses korunuyor)"
+            status = if (policy.active()) "Manuel: ${policy.delayMs()} ms (harici ses korunuyor)"
+                else "Manuel: ${policy.delayMs()} ms · harici iz hazır olduğunda uygulanacak"
             persist()
             // Flush already timestamped samples; preserve play intent and the same source.
-            attachedPlayer?.takeIf(::matches)?.let { it.seekTo(it.currentPosition.coerceAtLeast(0L)) }
+            attachedPlayer?.takeIf { matches(it) && policy.active() && it.isCurrentMediaItemSeekable }?.let {
+                runCatching { it.seekTo(it.currentPosition.coerceAtLeast(0L)) }
+            }
         }
         return true
     }
@@ -214,9 +315,11 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         }
         if (confirmedToken == token) return false
         confirmedToken = token
+        candidatePending = false
         status = "Harici iz seçildi · ${policy.delayMs()} ms (cihaz çıktısı doğrulanmadı)"
         persist()
-        if (!policy.manual()) measure()
+        if (policy.manual()) finishBudget(ArcSyncBudget.End.MANUAL)
+        else if (budget?.running(now()) == true) measure()
         return false
     }
 
@@ -226,23 +329,34 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         val audio = external ?: return
         if (!matches(player) || !policy.active()) return
         val token = policy.generation()
-        if (explicit) policy.allowAuto(token)
-        if (policy.manual()) return
-        auto?.cancel()
+        if (explicit) {
+            if (candidatePending || auto?.isActive == true) return
+            policy.allowAuto(token)
+            startBudget()
+        }
+        if (policy.manual() || auto?.isActive == true) return
+        val current = budget ?: return
+        if (!current.beginAnalysis(now())) return
         val position = player.currentPosition
         status = "Otomatik gecikme ölçülüyor"
         auto = owner.scope.launch {
             val result = try {
-                withTimeoutOrNull(60_000L) { ArcLocalAudioMeasure.estimate(ctx, video, audio, position, durationUs) }
+                within(current) { ArcLocalAudioMeasure.estimate(ctx, video, audio, position, durationUs, current.deadline()) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { null }
-            if (!matches(player) || owner.isInBackground || !policy.current(token)) return@launch
+            if (budget !== current || !current.running(now()) || !matches(player) ||
+                owner.isInBackground || !policy.current(token) || policy.manual()) return@launch
             if (policy.measured(token, result)) {
+                current.phase(ArcSyncBudget.Phase.APPLY, now())
                 owner.applyEffectiveAudioDelay()
                 persist()
-                player.seekTo(player.currentPosition.coerceAtLeast(0L))
-                status = "Tahmini gecikme: ${policy.delayMs()} ms · cihazda kontrol edin"
-            } else if (!policy.manual()) status = "Güvenilir ölçüm yok; mevcut ses ve gecikme korundu"
+                if (player.isCurrentMediaItemSeekable) runCatching { player.seekTo(player.currentPosition.coerceAtLeast(0L)) }
+                finishBudget(ArcSyncBudget.End.SUCCESS)
+                status = "Hesaplanan ses kayması: ${policy.delayMs()} ms · cihazda kontrol edin"
+            } else {
+                finishBudget(ArcSyncBudget.End.NO_MATCH)
+                status = "Güvenilir ölçüm yok; mevcut ses ve gecikme korundu"
+            }
         }
     }
 
@@ -272,7 +386,8 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     fun error(player: ExoPlayer, error: PlaybackException): Boolean {
         if (!local() || owner._exoPlayer !== player || owner.isReleasingPlayer) return false
         if (attachedPlayer !== player || !policy.requested()) {
-            Log.w("ArcLocalAudio", "video code=${error.errorCode} name=${error.errorCodeName}")
+            lastDiagnostic = "video · " + ArcSyncDiagnostics.error(player, error)
+            Log.w("ArcLocalAudio", lastDiagnostic)
             return false
         }
         val mime = (error as? ExoPlaybackException)?.rendererFormat?.sampleMimeType
@@ -280,7 +395,8 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
         val known = if (evidence == null) null else generateSequence<Throwable>(error) { it.cause }
             .take(8).firstOrNull { it === evidence.first }?.let { evidence.second }
         val source = ArcTvLocalAudioPolicy.failureSource(true, known, mime)
-        val report = "$source code=${error.errorCode} name=${error.errorCodeName}"
+        val report = "$source · " + ArcSyncDiagnostics.error(player, error)
+        lastDiagnostic = report
         Log.w("ArcLocalAudio", report)
         if (owner.isInBackground) {
             disable("$report · orijinal ses")
@@ -302,6 +418,8 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
 
     private fun disable(message: String) {
         auto?.cancel()
+        candidatePending = false
+        finishBudget(ArcSyncBudget.End.CANCELLED)
         primary?.let(::clearRecord)
         policy.stop(policy.generation())
         external = null
@@ -346,10 +464,12 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     }
 
     private suspend fun restore(video: Uri) {
+        val current = budget ?: return
         val k = key(video)
         val audio = prefs.getString("audio_$k", null)?.let(Uri::parse) ?: return
         val v = fingerprint(video)
         val a = fingerprint(audio)
+        if (budget !== current || !current.running(now())) return
         if (v == null || a == null || v != prefs.getString("pairVideo_$k", null) ||
             a != prefs.getString("pairAudio_$k", null)) {
             clearRecord(video)

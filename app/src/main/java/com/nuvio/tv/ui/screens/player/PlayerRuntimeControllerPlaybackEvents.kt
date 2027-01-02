@@ -162,6 +162,7 @@ internal object StreamDelayScope {
 /** Audio panel change: [delayMs] is the new total delay shown to the user. */
 internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
     if (arcLocalAudio.manual(delayMs)) return
+    if (arcDubLab.setPanelDelay(delayMs)) return
     audioDelayParts = audioDelayParts.withManualTotal(delayMs)
     applyEffectiveAudioDelay()
     audioDelayParts.persistableDeviceMs?.let { persistAudioDelayForCurrentRoute(it) }

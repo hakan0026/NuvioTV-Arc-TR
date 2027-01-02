@@ -32,7 +32,7 @@ public final class ArcTvLocalAudioPolicy {
             return true;
         }
         public boolean manual(long token, int ms) {
-            if (!current(token) || !active || Math.abs((long) ms) > LIMIT_MS) return false;
+            if (!current(token) || Math.abs((long) ms) > LIMIT_MS) return false;
             manual = true;
             delayMs = ms;
             return true;

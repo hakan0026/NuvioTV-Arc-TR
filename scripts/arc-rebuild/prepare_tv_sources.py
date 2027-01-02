@@ -131,6 +131,8 @@ def main():
             'if (_exoPlayer === this@apply) arcDubLab.playing(this@apply)',
             'if (_exoPlayer === this@apply && !arcLocalAudio.local()) arcDubLab.playing(this@apply)'),
             encoding="utf-8")
+        from patch_tv_sync import patch
+        patch(player_dir)
     print("TV source preparation contract passed (no APK packaging)")
 
 

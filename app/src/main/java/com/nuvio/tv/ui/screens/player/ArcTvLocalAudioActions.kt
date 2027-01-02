@@ -31,3 +31,16 @@ internal fun ArcTvLocalAudioActions(controller: PlayerRuntimeController) {
         PanelActionRow("Otomatik gecikmeyi ölç", { engine.measure(explicit = true) }, enabled = !engine.busy)
     }
 }
+
+@Composable
+internal fun ArcSyncDiagnosticAction(controller: PlayerRuntimeController) {
+    val context = LocalContext.current
+    PanelActionRow("Aktif motor: " + ArcSyncDiagnostics.engine(controller), {
+        val report = if (controller.arcLocalAudio.local()) controller.arcLocalAudio.diagnosticReport()
+            else controller.arcDubLab.audioDiagnosticReport()
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Aktif motor: " + ArcSyncDiagnostics.engine(controller))
+            .setMessage(report)
+            .setPositiveButton("Kapat", null).show()
+    })
+}

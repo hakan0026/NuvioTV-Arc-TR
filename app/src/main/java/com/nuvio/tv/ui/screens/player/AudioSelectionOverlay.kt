@@ -119,7 +119,7 @@ internal fun AudioSelectionOverlay(
     val centerPlusFocusRequester = remember { FocusRequester() }
     val persistFocusRequester = remember { FocusRequester() }
     val listState = rememberLazyListState()
-    val currentDelayMs = audioDelayMs.coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
+    val currentDelayMs = (localAudioController?.arcDubLab?.panelDelay() ?: audioDelayMs).coerceIn(AUDIO_DELAY_MIN_MS, AUDIO_DELAY_MAX_MS)
     val canDecreaseDelay = currentDelayMs > AUDIO_DELAY_MIN_MS
     val canIncreaseDelay = currentDelayMs < AUDIO_DELAY_MAX_MS
     val currentDb = audioAmplificationDb.coerceIn(AUDIO_AMPLIFICATION_MIN_DB, AUDIO_AMPLIFICATION_MAX_DB)
@@ -213,6 +213,7 @@ internal fun AudioSelectionOverlay(
         ) {
             PickerPanelContent {
             PanelEyebrow(text = stringResource(R.string.audio_dialog_title))
+            localAudioController?.let { ArcSyncDiagnosticAction(it) }
             localAudioController?.takeIf { it.arcLocalAudio.local() }?.let { ArcTvLocalAudioActions(it) }
 
             PanelActionRow(
@@ -228,7 +229,7 @@ internal fun AudioSelectionOverlay(
 
             if (editorOpen) {
                 AudioControlsContent(
-                    audioDelayMs = audioDelayMs,
+                    audioDelayMs = currentDelayMs,
                     audioDelayClass = audioDelayClass,
                     audioAmplificationDb = audioAmplificationDb,
                     isAmplificationAvailable = isAmplificationAvailable,

@@ -18,14 +18,14 @@ internal object ArcLocalAudioMeasure {
     private const val BINS = 900
     private const val BIN_US = 20_000L
 
-    suspend fun estimate(context: Context, video: Uri, audio: Uri, positionMs: Long, durationUs: Long): Int? =
+    suspend fun estimate(context: Context, video: Uri, audio: Uri, positionMs: Long, durationUs: Long, deadline: Long): Int? =
         withContext(Dispatchers.IO) {
             if (!AuthorizedLocalMergedSource.readableDocument(context, video) ||
                 !AuthorizedLocalMergedSource.readableDocument(context, audio) ||
                 durationUs < BINS * BIN_US) return@withContext null
             val start = (positionMs.coerceAtLeast(0L) * 1000L - 3_000_000L)
                 .coerceIn(0L, durationUs - BINS * BIN_US)
-            val deadline = SystemClock.elapsedRealtime() + 50_000L
+            if (SystemClock.elapsedRealtime() >= deadline) return@withContext null
             val a = envelope(context, video, start, deadline) ?: return@withContext null
             val b = envelope(context, audio, start, deadline) ?: return@withContext null
             ArcTvLocalAudioPolicy.estimate(a, b)
