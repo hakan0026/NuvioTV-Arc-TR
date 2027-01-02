@@ -4,7 +4,7 @@ Son güncelleme: 2 Ocak 2027 (Türkiye saati)
 Aktif geliştirme dalı: `arc-rebuild`  
 Yedek dal: `arc-denetim-test`  
 Korunan başlangıç commit'i: `1051213807981dcf3aaceb7e885f9896efe2b7e3`  
-Durum: **İlk FullTvDebug compile-only başarılı; izinli yerel TV MediaSource entegrasyonu kaynak düzeyinde hazır, yeni compile-only ve gerçek cihaz kabulü bekleniyor. Tam APK ve telefon geliştirme beklemede.**
+Durum: **FullTvDebug compile-only başarıyla tamamlandı; ilk Arc-TV test APK paketlemesi kullanıcı onayıyla başlatılıyor. Gerçek TCL C6K kabulü ve telefon geliştirmesi beklemede.**
 
 ## 1. Strateji ve değişiklik sınırı
 
@@ -131,4 +131,10 @@ Kullanıcı onayıyla yalnız arc-rebuild. Önceki FullTvDebug başarılı run 5
 
 ### Yeni Android CI kaydı
 
-Kaynak commit: `90d24ff9efc21299eeafc15daea92925ed7aee0b`. Run [53222975977](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53222975977), job `164817831144`: checkout, JDK, sabit kaynak hazırlığı, yeni TV yerel ses regresyon adımı ve Android SDK/native bağımlılıklar başarılı. Kotlin/Java compile-only adımı son kontrolde **in progress**; nihai başarı iddia edilmiyor. Önceki 20 test yeniden çalıştırılmadı; APK ve telefon derlemesi yok. Ayrı CI başlatmadan mevcut run sonucu beklenir.
+Kaynak commit: `90d24ff9efc21299eeafc15daea92925ed7aee0b`. Run [53222975977](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53222975977), job `164817831144`: checkout, JDK, sabit kaynak hazırlığı, yeni TV yerel ses regresyon adımı ve Android SDK/native bağımlılıklar başarılı. Kotlin/Java compile-only adımı nihai kontrolde **completed / success**; job ve tüm adımlar başarılı. Önceki 20 test yeniden çalıştırılmadı; APK ve telefon derlemesi yok. Ayrı CI başlatmadan mevcut run sonucu beklenir.
+
+## 13. İlk Arc-TV test APK paketlemesi — 2 Ocak 2027
+
+Kullanıcı yalnız `arc-rebuild` üzerinde TV `fullTvDebug` APK onayı verdi. GitHub run [53222975977](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53222975977) / job `164817831144` nihai `success`; 20/20 ve 30/30 politika regresyonları tekrar edilmez. Uygulama kaynakları, eski iki ExoPlayer/geri dönüş, hesap/listeler ve güvenlik kontrolleri değiştirilmez. Deneysel MediaSource ilk kullanımda kapalı; yalnız açıkça seçilen izinli yerel video/ses ve önceden kabul edilen doğrulanmış yerel eşleme ile çalışır.
+
+Yeni `.github/workflows/arc-rebuild-tv-apk.yml` yalnız bu dalda `:app:assembleFullTvDebug` çalıştırır; mevcut sabit kaynak hazırlığını, SDK 36/JDK 17 ve native bağımlılıkları kullanır. Tek universal APK teslim edilir; ABI split ara çıktıları yüklenmez. `Arc-TV.apk` için package `com.nuvio.tv.test.arc.tv`, Leanback, isteğe bağlı touchscreen, backup kapalı, imza, ARM64/ARMv7 ELF ve DEX sınıf tanımları doğrulanınca artifact yüklenir. Telefon APK, katalog/eklenti geliştirme, eski regresyonlar ve sonraki görev yok. **Paketleme sonucu bekleniyor; gerçek cihaz/hesap/ses testi henüz yapılmadı.**

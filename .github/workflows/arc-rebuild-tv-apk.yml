@@ -1,0 +1,185 @@
+name: Arc-TV test APK
+on:
+  push:
+    branches: [arc-rebuild]
+    paths:
+      - '.github/workflows/arc-rebuild-tv-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arc-rebuild-tv-apk
+  cancel-in-progress: false
+jobs:
+  package-tv:
+    if: github.ref == 'refs/heads/arc-rebuild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      CI_USE_DEBUG_SIGNING: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Prepare pinned TV sources (no catalog refresh)
+        run: |
+          set -euo pipefail
+          python3 scripts/arc-rebuild/prepare_tv_sources.py
+          test ! -e app/src/main/java/com/nuvio/tv/PhoneTestPad.kt
+          test -e app/src/main/java/com/nuvio/tv/ArcLegacyDeviceReport.kt
+          # Existing public client configuration, not account credentials.
+          grep -q '^NUVIO_SUPABASE_URL=.' local.dev.properties
+          grep -q '^NUVIO_SUPABASE_ANON_KEY=.' local.dev.properties
+      - name: Android SDK and required native dependencies
+        run: |
+          set -euo pipefail
+          java -version
+          test -n "$ANDROID_HOME"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+            sdkmanager "platforms;android-36"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+      - name: Package only fullTvDebug
+        run: |
+          set -euo pipefail
+          # The 20/20 and 30/30 policy regressions already passed; do not rerun them.
+          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
+            limit=$(cat /sys/fs/cgroup/memory.max)
+            if [[ "$limit" =~ ^[0-9]+$ ]]; then
+              remaining=$(( (limit - $(cat /sys/fs/cgroup/memory.current)) / 1048576 ))
+              if (( remaining < available )); then available=$remaining; fi
+            fi
+          fi
+          heap=6144
+          if (( available >= 13312 )); then heap=10240
+          elif (( available >= 11264 )); then heap=8192
+          fi
+          heap_arg=$(printf '%sm' "$heap")
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx$heap_arg -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:assembleFullTvDebug --stacktrace
+      - name: Select universal TV APK and verify manifest and signature
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          root = pathlib.Path("app/build/outputs/apk")
+          metas = list(root.rglob("output-metadata.json"))
+          assert len(metas) == 1, "Expected only a single APK variant"
+          m = metas[0]
+          info = json.loads(m.read_text())
+          assert info["variantName"] == "fullTvDebug", info["variantName"]
+          assert info["applicationId"] == "com.nuvio.tv.test.arc.tv", info["applicationId"]
+          elements = info["elements"]
+          universal = [e for e in elements if not e["filters"] and e["type"] in ("UNIVERSAL", "SINGLE")]
+          assert len(universal) == 1, "Expected exactly one universal APK"
+          apk = m.parent / universal[0]["outputFile"]
+          assert apk.is_file() and apk.stat().st_size > 0
+          shutil.copyfile(apk, "Arc-TV.apk")
+          print("Variant:", info["variantName"], "universal APK:", apk.name)
+          PY
+          apk=Arc-TV.apk
+          unzip -tq "$apk"
+          bt=$(dirname "$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)")
+          test -x "$bt/aapt"
+          test -x "$bt/apksigner"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "package: name='com.nuvio.tv.test.arc.tv'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "leanback-launchable-activity:" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "uses-feature: name='android.software.leanback'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "uses-feature-not-required: name='android.hardware.touchscreen'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          for abi in arm64-v8a armeabi-v7a; do
+            grep -F "native-code:" "$RUNNER_TEMP/arc-tv-badging.txt" | grep -F "'$abi'"
+          done
+          "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/arc-tv-manifest.txt"
+          grep -E 'android:allowBackup.*(0x0$|="false")' "$RUNNER_TEMP/arc-tv-manifest.txt"
+          grep -F 'android.intent.category.LEANBACK_LAUNCHER' "$RUNNER_TEMP/arc-tv-manifest.txt" > /dev/null
+          "$bt/apksigner" verify --verbose --print-certs "$apk"
+          printf 'Package: com.nuvio.tv.test.arc.tv; Leanback required; touchscreen optional; backup disabled; APK signature verified.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify ARM ELF libraries and real DEX class definitions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, pathlib, re, struct, zipfile
+          apk = pathlib.Path("Arc-TV.apk")
+          player = "com/nuvio/tv/ui/screens/player/"
+          required = {
+              player + name for name in (
+                  "ArcTvLocalAudioSession", "ArcTvLocalAudioPolicy",
+                  "ArcTvLocalAudioPolicy$Session", "AuthorizedLocalMergedSource",
+                  "ArcLocalAudioMeasure", "ArcTvLocalAudioActionsKt",
+                  "PlayerRuntimeController", "ArcDubLab", "ArcDubClock", "ArcDubMix",
+              )
+          } | {
+              "com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy",
+              "com/nuvio/tv/ArcExoReport", "com/nuvio/tv/core/auth/AuthManager",
+              "com/nuvio/tv/ui/lists/ArcShelfSync",
+              "androidx/media3/exoplayer/ExoPlayer",
+              "androidx/media3/exoplayer/source/MergingMediaSource",
+          }
+          required = {("L" + name + ";").encode() for name in required}
+
+          def descriptors(dex):
+              assert dex[:4] == b"dex\n" and len(dex) >= 112, "Invalid DEX header"
+              def u32(offset):
+                  return struct.unpack_from("<I", dex, offset)[0]
+              ss, so, ts, to = struct.unpack_from("<4I", dex, 0x38)
+              cs, co = struct.unpack_from("<2I", dex, 0x60)
+              assert so + 4*ss <= len(dex) and to + 4*ts <= len(dex) and co + 32*cs <= len(dex)
+              for i in range(cs):
+                  type_id = u32(co + 32*i)
+                  assert type_id < ts
+                  string_id = u32(to + 4*type_id)
+                  assert string_id < ss
+                  p = u32(so + 4*string_id)
+                  # Skip the ULEB128 UTF-16 length; descriptors themselves are ASCII.
+                  while dex[p] & 0x80: p += 1
+                  p += 1
+                  yield dex[p:dex.index(b"\0", p)]
+
+          found = set()
+          with zipfile.ZipFile(apk) as z:
+              files = z.namelist()
+              assert len(files) == len(set(files)), "Duplicate ZIP entries"
+              for abi, elf_class, machine in [("arm64-v8a", 2, 183), ("armeabi-v7a", 1, 40)]:
+                  libraries = [f for f in files if f.startswith("lib/" + abi + "/") and f.endswith(".so")]
+                  assert libraries, "Missing ABI: " + abi
+                  for f in libraries:
+                      with z.open(f) as so:
+                          h = so.read(20)
+                      assert len(h) == 20 and h[:4] == b"\x7fELF" and h[4] == elf_class and h[5] == 1 and struct.unpack_from("<H", h, 18)[0] == machine, "Wrong ELF architecture: " + f
+                  print(f"ABI {abi}: {len(libraries)} ELF libraries checked")
+              dexes = [f for f in files if re.fullmatch(r"classes(?:[0-9]+)?\.dex", f)]
+              assert dexes, "No DEX files"
+              for f in dexes:
+                  found.update(descriptors(z.read(f)))
+          missing = required - found
+          assert not missing, "Missing DEX classes: " + ", ".join(x.decode() for x in sorted(missing))
+          assert not any(x.startswith(b"Lcom/nuvio/tv/PhoneTestPad") for x in found), "Phone test UI found in TV APK"
+          print(f"DEX: {len(required)}/{len(required)} class definitions verified in {len(dexes)} files; phone test pad absent")
+          print(f"APK size: {apk.stat().st_size} bytes")
+          with apk.open("rb") as f:
+              digest = hashlib.file_digest(f, "sha256").hexdigest()
+          print("APK SHA-256:", digest)
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"- ARM64 and ARMv7 ELF libraries verified\n- DEX class checks: {len(required)}/{len(required)}; phone test pad absent\n- APK size: {apk.stat().st_size} bytes\n- SHA-256: {digest}\n- Device playback/account/remote behavior NOT tested in CI.\n")
+          PY
+      - name: Upload Arc-TV.apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-TV.apk
+          path: Arc-TV.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
