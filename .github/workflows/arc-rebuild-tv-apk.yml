@@ -48,25 +48,24 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
-      - name: Package only fullTvDebug
+      - name: Compile TV packaging prerequisites
         run: |
           set -euo pipefail
-          # The 20/20 and 30/30 policy regressions already passed; do not rerun them.
-          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
-          if [[ -r /sys/fs/cgroup/memory.max && -r /sys/fs/cgroup/memory.current ]]; then
-            limit=$(cat /sys/fs/cgroup/memory.max)
-            if [[ "$limit" =~ ^[0-9]+$ ]]; then
-              remaining=$(( (limit - $(cat /sys/fs/cgroup/memory.current)) / 1048576 ))
-              if (( remaining < available )); then available=$remaining; fi
-            fi
-          fi
-          heap=6144
-          if (( available >= 13312 )); then heap=10240
-          elif (( available >= 11264 )); then heap=8192
-          fi
-          heap_arg=$(printf '%sm' "$heap")
+          # Required compilation only; do not repeat the 20/20 or 30/30 regressions.
           ./gradlew --no-daemon --no-parallel --max-workers=1 \
-            "-Dorg.gradle.jvmargs=-Xmx$heap_arg -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:compileFullTvDebugKotlin :app:compileFullTvDebugJavaWithJavac --stacktrace
+      - name: Build TV DEX in a fresh JVM
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            :app:mergeDexFullTvDebug --stacktrace
+      - name: Package only fullTvDebug in a fresh JVM
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
             :app:assembleFullTvDebug --stacktrace
       - name: Select universal TV APK and verify manifest and signature
         run: |

@@ -4,7 +4,7 @@ Son güncelleme: 2 Ocak 2027 (Türkiye saati)
 Aktif geliştirme dalı: `arc-rebuild`  
 Yedek dal: `arc-denetim-test`  
 Korunan başlangıç commit'i: `1051213807981dcf3aaceb7e885f9896efe2b7e3`  
-Durum: **FullTvDebug compile-only başarıyla tamamlandı; ilk Arc-TV test APK paketlemesi kullanıcı onayıyla başlatılıyor. Gerçek TCL C6K kabulü ve telefon geliştirmesi beklemede.**
+Durum: **FullTvDebug compile-only başarılı; ilk Arc-TV paketlemesi runner kapanması nedeniyle tamamlanmadı. Yalnız TV için kontrollü ikinci paketleme denemesi yapılıyor. Gerçek cihaz kabulü ve mobil beklemede.**
 
 ## 1. Strateji ve değişiklik sınırı
 
@@ -137,6 +137,8 @@ Kaynak commit: `90d24ff9efc21299eeafc15daea92925ed7aee0b`. Run [53222975977](htt
 
 Kullanıcı yalnız `arc-rebuild` üzerinde TV `fullTvDebug` APK onayı verdi. GitHub run [53222975977](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53222975977) / job `164817831144` nihai `success`; 20/20 ve 30/30 politika regresyonları tekrar edilmez. Uygulama kaynakları, eski iki ExoPlayer/geri dönüş, hesap/listeler ve güvenlik kontrolleri değiştirilmez. Deneysel MediaSource ilk kullanımda kapalı; yalnız açıkça seçilen izinli yerel video/ses ve önceden kabul edilen doğrulanmış yerel eşleme ile çalışır.
 
-Yeni `.github/workflows/arc-rebuild-tv-apk.yml` yalnız bu dalda `:app:assembleFullTvDebug` çalıştırır; mevcut sabit kaynak hazırlığını, SDK 36/JDK 17 ve native bağımlılıkları kullanır. Tek universal APK teslim edilir; ABI split ara çıktıları yüklenmez. `Arc-TV.apk` için package `com.nuvio.tv.test.arc.tv`, Leanback, isteğe bağlı touchscreen, backup kapalı, imza, ARM64/ARMv7 ELF ve DEX sınıf tanımları doğrulanınca artifact yüklenir. Telefon APK, katalog/eklenti geliştirme, eski regresyonlar ve sonraki görev yok. **Paketleme sonucu bekleniyor; gerçek cihaz/hesap/ses testi henüz yapılmadı.**
+Yeni `.github/workflows/arc-rebuild-tv-apk.yml` yalnız bu dalda `:app:assembleFullTvDebug` çalıştırır; mevcut sabit kaynak hazırlığını, SDK 36/JDK 17 ve native bağımlılıkları kullanır. Tek universal APK teslim edilir; ABI split ara çıktıları yüklenmez. `Arc-TV.apk` için package `com.nuvio.tv.test.arc.tv`, Leanback, isteğe bağlı touchscreen, backup kapalı, imza, ARM64/ARMv7 ELF ve DEX sınıf tanımları doğrulanınca artifact yüklenir. Telefon APK, katalog/eklenti geliştirme, eski regresyonlar ve sonraki görev yok. **İlk paketleme runner kapanmasıyla kesildi; gerçek cihaz/hesap/ses testi henüz yapılmadı.**
 
-Paketleme kaynak commit'i `56c9f6e2c21b09b188580218c8654adbbe108d25`, run [53281148591](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53281148591), job `165003945922`: checkout, JDK, TV kaynak hazırlığı ve Android SDK/native önkoşulları başarılı. Son kontrolde `Package only fullTvDebug` devam ediyor; APK doğrulama/indirme henüz kabul edilmedi. Yeni iş akışı tetiklenmeden bu run izlenir.
+Paketleme kaynak commit'i `56c9f6e2c21b09b188580218c8654adbbe108d25`, run [53281148591](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53281148591), job `165003945922`: checkout, JDK, TV kaynak hazırlığı ve Android SDK/native önkoşulları başarılı. Nihai sonuç: job `failure`, paketleme adımı `cancelled`. Loglarda Kotlin/Java compile, Hilt ve ASM transform tamamlandı; `:app:dexBuilderFullTvDebug` sırasında runner shutdown sinyali alındı. OOM veya kaynak kodu hatası kesinleşmedi. Manifest/imza, ABI/DEX ve upload adımları atlandı, artifact yok.
+
+Aynı görev kapsamında tek kontrollü tekrar: önce gerekli FullTvDebug Kotlin/Java compile, sonra `mergeDexFullTvDebug`, son olarak `assembleFullTvDebug` aynı runner checkout'unda ayrı `--no-daemon` Gradle JVM'lerinde; tek worker ve 6144 MiB heap (başarılı compile-only ayarı). Böylelikle önceki ağır JVM'nin bellek birikimi azaltılır; ilk kesintinin kesin kök nedeni bilinmiyor. Sadece workflow ve durum dosyası değişir; 20/20 ve 30/30 testler, mobil, katalog/eklenti yok. APK artifact yalnız bütün doğrulamalardan sonra yayımlanır.
