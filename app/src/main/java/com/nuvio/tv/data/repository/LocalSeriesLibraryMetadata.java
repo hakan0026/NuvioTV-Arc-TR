@@ -143,7 +143,7 @@ public final class LocalSeriesLibraryMetadata {
     }
 
     public static boolean isSeries(String type) {
-        return "series".equalsIgnoreCase(type)||"tv".equalsIgnoreCase(type)||"show".equalsIgnoreCase(type)
+        return "series".equalsIgnoreCase(type)||"tv".equalsIgnoreCase(type)||"show".equalsIgnoreCase(type)||"tvshow".equalsIgnoreCase(type)
                 || previewKind(type)==Kind.ANIMATION;
     }
 

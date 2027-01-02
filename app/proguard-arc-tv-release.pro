@@ -1,0 +1,27 @@
+# Keep the narrow verified TV feature entry classes; existing upstream JNI, codec and reflection rules remain.
+-keep,allowoptimization class com.nuvio.tv.ArcExoReport { *; }
+-keep,allowoptimization class com.nuvio.tv.core.auth.AuthManager { *; }
+-keep,allowoptimization class com.nuvio.tv.core.health.ArcCandidateHealth { *; }
+-keep,allowoptimization class com.nuvio.tv.core.plugin.ArcReviewedSourcePolicy { *; }
+-keep,allowoptimization class com.nuvio.tv.core.plugin.PluginManager { *; }
+-keep,allowoptimization class com.nuvio.tv.data.repository.ArcCanonicalMetadata { *; }
+-keep,allowoptimization class com.nuvio.tv.data.repository.LocalSeriesLibraryMetadata { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.lists.ArcShelfSync { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.navigation.ArcTvNavigationPolicy { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcAuthorizedDocumentPolicy { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcDubClock { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcDubLab { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcDubMix { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcLocalAudioLibrary { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcLocalAudioMeasure { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcSyncBudget { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcSyncBudget$End { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcSyncBudget$Phase { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcSyncDiagnostics { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcTvLocalAudioActionsKt { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcTvLocalAudioPolicy { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcTvLocalAudioPolicy$Session { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcTvLocalAudioSession { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.ArcTvReviewUi { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.AuthorizedLocalMergedSource { *; }
+-keep,allowoptimization class com.nuvio.tv.ui.screens.player.PlayerRuntimeController { *; }

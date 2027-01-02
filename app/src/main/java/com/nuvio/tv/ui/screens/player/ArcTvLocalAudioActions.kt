@@ -4,6 +4,13 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.components.PanelActionRow
 
@@ -25,6 +32,69 @@ internal fun ArcTvLocalAudioActions(controller: PlayerRuntimeController) {
         },
         enabled = !engine.busy
     )
+    // Only the local-document route reaches this panel. Multi-selection uses Android SAF;
+    // remembered documents are not automatically attached or played.
+    val profile = controller.profileId
+    val library = remember(context, profile) { ArcLocalAudioLibrary(context, profile) }
+    val scope = rememberCoroutineScope()
+    var entries by remember(library) { mutableStateOf(emptyList<ArcLocalAudioLibrary.Entry>()) }
+    var requestedProfile by remember { mutableStateOf<Int?>(null) }
+    var saving by remember(library) { mutableStateOf(false) }
+    LaunchedEffect(library) { entries = library.entries() }
+    val bulkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val confirmed = requestedProfile
+        requestedProfile = null
+        if (confirmed == profile && profile == controller.profileId && uris.isNotEmpty()) {
+            saving = true
+            scope.launch {
+                try {
+                    val result = library.add(uris) { controller.profileId }
+                    entries = library.entries()
+                    Toast.makeText(context, "${result.saved} yerel ses kaydedildi · ${result.rejected} kaydedilemedi", Toast.LENGTH_SHORT).show()
+                } finally { saving = false }
+            }
+        }
+    }
+    PanelActionRow("Yetkili yerel sesleri toplu seç ve hatırla", {
+        requestedProfile = profile
+        try { bulkPicker.launch(arrayOf("audio/*")) }
+        catch (_: android.content.ActivityNotFoundException) {
+            requestedProfile = null
+            Toast.makeText(context, "Çoklu dosya seçici bulunamadı; tek dosya seçilebilir", Toast.LENGTH_LONG).show()
+        }
+    }, enabled = !engine.busy && !saving)
+    PanelActionRow("Kayıtlı yerel sesler (${entries.size})", {
+        val video = controller.currentStreamUrl
+        val snapshot = entries
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Yetkili yerel ses dosyaları")
+            .setItems(snapshot.map { it.title }.toTypedArray()) { _, index ->
+                val entry = snapshot.getOrNull(index) ?: return@setItems
+                scope.launch {
+                    if (controller.profileId == profile && engine.local() && controller.currentStreamUrl == video &&
+                        library.stillAllowed(entry.uri) && controller.profileId == profile &&
+                        engine.local() && controller.currentStreamUrl == video && !engine.busy) {
+                        engine.choose(entry.uri)
+                    } else {
+                        entries = library.entries()
+                        Toast.makeText(context, "İzin, dosya veya oturum değişti; yeniden seç", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Kapat", null).show()
+    }, enabled = entries.isNotEmpty() && !engine.busy && !saving)
+    PanelActionRow("Bu profilin yerel ses tercihlerini unut", {
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Kayıtlı yerel sesler")
+            .setMessage("Yalnızca bu profilin kayıtlı seçimleri unutulur. Dosyalar, diğer profiller ve etkin ses değişmez.")
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Unut") { _, _ ->
+                if (controller.profileId == profile) {
+                    library.forget()
+                    entries = emptyList()
+                }
+            }.show()
+    }, enabled = entries.isNotEmpty() && !saving)
     PanelActionRow(engine.status, {}, enabled = false)
     if (engine.canRetryHealth()) {
         PanelActionRow(engine.healthSummary, {}, enabled = false)

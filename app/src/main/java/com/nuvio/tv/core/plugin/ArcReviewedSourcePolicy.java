@@ -48,6 +48,42 @@ public final class ArcReviewedSourcePolicy {
             return out.toString();
         } catch (IOException | GeneralSecurityException | SecurityException ignored) { return null; }
     }
+    /** Receipt records only a completed explicit consent; it is not an execution authorization. */
+    public static String receipt(String repository, String item, String version, String digest, long when) {
+        if (repository==null || item==null || version==null || digest==null ||
+            !digest.matches("[0-9a-f]{64}") || when<=0) return null;
+        try {
+            MessageDigest sha=MessageDigest.getInstance("SHA-256");
+            for (String field : new String[]{repository,item,version,digest,"source-review-v2"}) {
+                byte[] bytes=field.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                sha.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                sha.update(bytes);
+            }
+            StringBuilder out=new StringBuilder();
+            for(byte b:sha.digest())out.append(String.format(Locale.ROOT,"%02x",b & 255));
+            return out+"|"+when;
+        } catch (GeneralSecurityException failed) { return null; }
+    }
+    /** Retain one latest receipt per exact binding; invalid historic strings never become grants. */
+    public static Set<String> mergeReceipts(Collection<String> old, Collection<String> added) {
+        Map<String,Long> latest=new HashMap<>();
+        for (Collection<String> rows : java.util.Arrays.asList(old,added)) {
+            for (String row:rows) {
+                if(row==null || !row.matches("[0-9a-f]{64}\\|[1-9][0-9]{0,18}")) continue;
+                int sep=row.indexOf('|');
+                try {latest.merge(row.substring(0,sep),Long.parseLong(row.substring(sep+1)),Math::max);}
+                catch(NumberFormatException ignored) {}
+            }
+        }
+        List<Map.Entry<String,Long>> rows=new ArrayList<>(latest.entrySet());
+        rows.sort(Comparator.<Map.Entry<String,Long>>comparingLong(Map.Entry::getValue).reversed().thenComparing(Map.Entry::getKey));
+        Set<String> result=new LinkedHashSet<>();
+        for(Map.Entry<String,Long> row:rows) {
+            if(result.size()==256)break;
+            result.add(row.getKey()+"|"+row.getValue());
+        }
+        return result;
+    }
     /** Command row is not a provider. Toggles only eligible entries and never approves. */
     public static void toggleEligible(boolean[] eligible, boolean[] choices) {
         if (choices.length != eligible.length + 1) throw new IllegalArgumentException("Invalid selection shape");

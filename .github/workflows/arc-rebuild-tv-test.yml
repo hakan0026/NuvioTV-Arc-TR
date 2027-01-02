@@ -5,6 +5,12 @@ on:
     paths:
       - 'scripts/arc-rebuild/syncpilot-build-request.txt'
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Explicitly approved TV artifact type"
+        type: choice
+        options: [debug, release]
+        default: debug
 permissions:
   contents: read
 concurrency:
@@ -14,7 +20,9 @@ jobs:
   package-tv:
     if: github.ref == 'refs/heads/arc-rebuild'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
+    env:
+      ARC_TV_BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -51,7 +59,7 @@ jobs:
           actual="$(keytool -exportcert -storetype PKCS12 -keystore "$keyfile" -alias "$ARC_TV_KEY_ALIAS" -storepass:env ARC_TV_STORE_PASSWORD 2>/dev/null | sha256sum | cut -d' ' -f1)"
           [[ "$actual" == "$expected" ]] || { echo "::error::Signing certificate mismatch"; exit 1; }
           version=$((1568 + GITHUB_RUN_NUMBER))
-          [[ "$version" -ge 1569 && "$version" -le 2100000000 ]]
+          [[ "$version" -gt 1570 && "$version" -le 2100000000 ]]
           printf 'ARC_TV_SIGNING_FILE=%s\nARC_TV_TEST_VERSION_CODE=%s\n' "$keyfile" "$version" >> "$GITHUB_ENV"
           trap - EXIT
           printf 'Permanent certificate matched; allocated versionCode %s.\n' "$version"
@@ -76,6 +84,7 @@ jobs:
           python3 native/usenet/scripts/fetch_prebuilts.py
           python3 native/usenet/scripts/check_prebuilts.py
       - name: Compile TV packaging prerequisites
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         env:
           ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
           ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
@@ -88,6 +97,7 @@ jobs:
             -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
             :app:compileFullTvDebugKotlin :app:compileFullTvDebugJavaWithJavac
       - name: Build TV DEX in a fresh JVM
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         env:
           ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
           ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
@@ -99,6 +109,7 @@ jobs:
             -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
             :app:mergeDexFullTvDebug
       - name: Package only fullTvDebug in a fresh JVM
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         env:
           ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
           ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
@@ -109,10 +120,47 @@ jobs:
             "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
             -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
             :app:assembleFullTvDebug
+      - name: Compile TV release prerequisites
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcTvPilotRelease=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:compileFullTvReleaseKotlin :app:compileFullTvReleaseJavaWithJavac
+      - name: R8 optimize TV release in fresh JVM
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcTvPilotRelease=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:minifyFullTvReleaseWithR8
+      - name: Package two ARM TV release splits in fresh JVM
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcTvPilotRelease=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:assembleFullTvRelease
       - name: Remove transient signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/arc-tv-test-signing.p12"
       - name: Select universal TV APK and verify manifest and signature
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -163,7 +211,7 @@ jobs:
           badging = (root / "arc-tv-badging.txt").read_text()
           version = re.search(r"versionCode='(\d+)'", badging)
           expected_version = int(os.environ["ARC_TV_TEST_VERSION_CODE"])
-          assert version and int(version.group(1)) == expected_version and expected_version > 1569
+          assert version and int(version.group(1)) == expected_version and expected_version > 1570
           print("Permanent certificate SHA-256:", current)
           print("Arc-TV Test versionCode:", expected_version)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -171,6 +219,7 @@ jobs:
           PY
           printf 'Package: com.nuvio.tv.test.arc.tv.syncpilot; Leanback required; touchscreen optional; backup disabled; APK signature verified.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Verify ARM ELF libraries and real DEX class definitions
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -182,6 +231,7 @@ jobs:
                   "ArcTvLocalAudioSession", "ArcTvLocalAudioPolicy",
                   "ArcTvLocalAudioPolicy$Session", "AuthorizedLocalMergedSource",
                   "ArcLocalAudioMeasure", "ArcTvLocalAudioActionsKt",
+                  "ArcLocalAudioLibrary", "ArcAuthorizedDocumentPolicy", "ArcTvReviewUi",
                   "PlayerRuntimeController", "ArcDubLab", "ArcDubClock", "ArcDubMix",
                   "ArcSyncBudget", "ArcSyncBudget$Phase", "ArcSyncBudget$End", "ArcSyncDiagnostics",
               )
@@ -191,6 +241,7 @@ jobs:
               "com/nuvio/tv/core/plugin/PluginManager$ArcReview",
               "com/nuvio/tv/core/health/ArcCandidateHealth",
               "com/nuvio/tv/data/repository/LocalSeriesLibraryMetadata",
+              "com/nuvio/tv/data/repository/ArcCanonicalMetadata",
               "com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy",
               "com/nuvio/tv/ArcExoReport", "com/nuvio/tv/core/auth/AuthManager",
               "com/nuvio/tv/ui/lists/ArcShelfSync",
@@ -247,10 +298,33 @@ jobs:
               f.write(f"- ARM64 and ARMv7 ELF libraries verified\n- DEX class checks: {len(required)}/{len(required)}; phone test pad absent\n- APK size: {apk.stat().st_size} bytes\n- SHA-256: {digest}\n- Device playback/account/remote behavior NOT tested in CI.\n")
           PY
       - name: Upload Arc-TV-Test.apk
+        if: env.ARC_TV_BUILD_TYPE == 'debug'
         uses: actions/upload-artifact@v7
         with:
           name: Arc-TV-Test.apk
           path: Arc-TV-Test.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Verify both signed TV Release APKs
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        run: python3 scripts/arc-rebuild/verify_tv_release.py
+      - name: Upload verified ARM64 TV release
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-TV-Test-arm64-v8a.apk
+          path: verified-tv-release/Arc-TV-Test-arm64-v8a.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload verified ARMv7 TV release
+        if: env.ARC_TV_BUILD_TYPE == 'release'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-TV-Test-armeabi-v7a.apk
+          path: verified-tv-release/Arc-TV-Test-armeabi-v7a.apk
           compression-level: 0
           if-no-files-found: error
           retention-days: 7

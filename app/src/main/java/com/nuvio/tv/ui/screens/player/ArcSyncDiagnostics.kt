@@ -5,6 +5,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import com.nuvio.tv.core.health.ArcCandidateHealth
 
 /** Safe diagnostic fields only: no URL, exception message, request headers or credentials. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -38,7 +39,8 @@ internal object ArcSyncDiagnostics {
         val facts = (listOfNotNull(renderer) + selected).distinct().take(6).joinToString(" | ") { describe(it) }
         val http = httpStatus(e)
         val safeRole = if (role in setOf("video", "external-audio", "merged", "unknown")) role else "unknown"
-        return "role=$safeRole stage=${stage(e, http)} http=${http ?: "unknown"} code=${e.errorCode} name=${e.errorCodeName} chain=$chain · ${facts.ifBlank { "container=bilinmiyor sample=bilinmiyor codec=bilinmiyor" }}"
+        val kind = ArcCandidateHealth.failureKind(e.errorCode, http)
+        return "role=$safeRole kind=${kind.name} stage=${stage(e, http)} http=${http ?: "unknown"} code=${e.errorCode} name=${e.errorCodeName} chain=$chain · ${facts.ifBlank { "container=bilinmiyor sample=bilinmiyor codec=bilinmiyor" }}"
     }
 
     fun engine(owner: PlayerRuntimeController): String {

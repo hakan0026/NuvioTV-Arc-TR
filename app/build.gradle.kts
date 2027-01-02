@@ -162,6 +162,12 @@ val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
 
 /* Opt-in TV-only pilot. No persistent secret is stored in the checkout. */
 val arcTvSyncPilot = providers.gradleProperty("arcTvSyncPilot").orNull == "true"
+// Explicit release opt-in; the installed Debug pilot remains the default.
+val arcTvPilotRelease = providers.gradleProperty("arcTvPilotRelease").orNull == "true"
+require(!arcTvPilotRelease || arcTvSyncPilot) { "Arc-TV release requires the isolated pilot." }
+require(!arcTvPilotRelease || (!useDebugReleaseSigning && !buildingAppBundle)) {
+    "Arc-TV release requires its permanent signing key and APK ABI splits."
+}
 val arcRequestedSuffix = providers.gradleProperty("nuvioAppIdSuffix").orNull.orEmpty()
 require(!arcRequestedSuffix.equals(".syncpilot", ignoreCase = true)) {
     "Use -ParcTvSyncPilot=true for the isolated Arc-TV Test package."
@@ -169,7 +175,7 @@ require(!arcRequestedSuffix.equals(".syncpilot", ignoreCase = true)) {
 val arcPilotVersion = if (arcTvSyncPilot) {
     require(arcRequestedSuffix.isBlank()) { "Arc-TV Test does not accept another applicationId suffix." }
     val code = providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull()
-    require(code != null && code in 1569..2100000000) { "Arc-TV Test requires an increasing versionCode." }
+    require(code != null && code in (if (arcTvPilotRelease) 1571 else 1569)..2100000000) { "Arc-TV Test requires an increasing versionCode." }
     code
 } else null
 fun pilotEnv(name: String): String = env(name)?.takeIf { it.isNotBlank() }
@@ -359,7 +365,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (useDebugReleaseSigning) {
+            if (arcTvPilotRelease) proguardFiles("proguard-arc-tv-release.pro")
+            isDebuggable = false
+            signingConfig = if (arcTvPilotRelease) {
+                signingConfigs.getByName("arcTvTest")
+            } else if (useDebugReleaseSigning) {
                 signingConfigs.getByName("debug")
             } else {
                 signingConfigs.getByName("release")
@@ -367,23 +377,43 @@ android {
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "false")
 
-            // Production environment (from local.properties)
-            buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "")))
-            buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", "")))
-            buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
-            buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
-            buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
-            buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
-            buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
-            buildConfigField("String", "TRAILER_API_URL", "\"${localProperties.getProperty("TRAILER_API_URL", "")}\"")
-            buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${localProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")
-            buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(localProperties.getProperty("SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
-            buildConfigField("String", "SUPPORT_URL", buildConfigString(localProperties.getProperty("SUPPORT_URL", "https://nuvio.tv/support")))
-            buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", "")}\"")
-            buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(localProperties.getProperty("PLAYBACK_REPORTS_BASE_URL", "")))
-            buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(localProperties.getProperty("REPORTS_SIGNING_KEY", "")))
-            buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
-            buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
+            if (arcTvPilotRelease) {
+                // Use the very same public client/account configuration as the accepted pilot.
+                buildConfigField("String", "SUPABASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_URL")))
+                buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_ANON_KEY")))
+                buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(resolveProperty(devProperties, localProperties, "NUVIO_SUPABASE_FALLBACK_URL")))
+                buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
+                buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${devProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
+                buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${devProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+                buildConfigField("String", "INTRODB_API_URL", "\"${devProperties.getProperty("INTRODB_API_URL", "")}\"")
+                buildConfigField("String", "TRAILER_API_URL", "\"${devProperties.getProperty("TRAILER_API_URL", "")}\"")
+                buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${devProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")
+                buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
+                buildConfigField("String", "SUPPORT_URL", buildConfigString(resolveProperty(devProperties, localProperties, "SUPPORT_URL", "https://nuvio.tv/support")))
+                buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${devProperties.getProperty("AVATAR_PUBLIC_BASE_URL", localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", ""))}\"")
+                buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(resolveProperty(devProperties, localProperties, "PLAYBACK_REPORTS_BASE_URL")))
+                buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(resolveProperty(devProperties, localProperties, "REPORTS_SIGNING_KEY")))
+                buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${devProperties.getProperty("PREMIUMIZE_CLIENT_ID", localProperties.getProperty("PREMIUMIZE_CLIENT_ID", ""))}\"")
+                buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
+            } else {
+                // Production environment (from local.properties)
+                buildConfigField("String", "SUPABASE_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_URL", "")))
+                buildConfigField("String", "SUPABASE_ANON_KEY", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_ANON_KEY", "")))
+                buildConfigField("String", "SUPABASE_FALLBACK_URL", buildConfigString(localProperties.getProperty("NUVIO_SUPABASE_FALLBACK_URL", "")))
+                buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
+                buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
+                buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
+                buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
+                buildConfigField("String", "TRAILER_API_URL", "\"${localProperties.getProperty("TRAILER_API_URL", "")}\"")
+                buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${localProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")
+                buildConfigField("String", "SUPPORTERS_API_BASE_URL", buildConfigString(localProperties.getProperty("SUPPORTERS_API_BASE_URL", "https://nuvio.tv/")))
+                buildConfigField("String", "SUPPORT_URL", buildConfigString(localProperties.getProperty("SUPPORT_URL", "https://nuvio.tv/support")))
+                buildConfigField("String", "AVATAR_PUBLIC_BASE_URL", "\"${localProperties.getProperty("AVATAR_PUBLIC_BASE_URL", "")}\"")
+                buildConfigField("String", "PLAYBACK_REPORTS_BASE_URL", buildConfigString(localProperties.getProperty("PLAYBACK_REPORTS_BASE_URL", "")))
+                buildConfigField("String", "REPORTS_SIGNING_KEY", buildConfigString(localProperties.getProperty("REPORTS_SIGNING_KEY", "")))
+                buildConfigField("String", "PREMIUMIZE_CLIENT_ID", "\"${localProperties.getProperty("PREMIUMIZE_CLIENT_ID", "")}\"")
+                buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
+            }
         }
         create("benchmark") {
             initWith(buildTypes.getByName("release"))
@@ -406,7 +436,7 @@ android {
             isEnable = !buildingAppBundle
             reset()
             include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = true
+            isUniversalApk = !arcTvPilotRelease
         }
     }
 
@@ -436,7 +466,8 @@ android {
 
     sourceSets {
         // Highest-priority variant overlay: the original TV resource stays untouched.
-        if (arcTvSyncPilot) maybeCreate("fullTvDebug").res.srcDir("src/syncpilot/res")
+        if (arcTvSyncPilot) maybeCreate(if (arcTvPilotRelease) "fullTvRelease" else "fullTvDebug")
+            .res.srcDir("src/syncpilot/res")
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
             if (arcBuiltInUsenet) {
@@ -483,7 +514,7 @@ android {
 
 androidComponents {
     if (arcTvSyncPilot) beforeVariants { variant ->
-        if (variant.name != "fullTvDebug") variant.enable = false
+        if (variant.name != (if (arcTvPilotRelease) "fullTvRelease" else "fullTvDebug")) variant.enable = false
     }
     // TV-first: mobile is declared but cannot be built until separately approved.
     beforeVariants(selector().withFlavor("device" to "mobile")) { variant ->

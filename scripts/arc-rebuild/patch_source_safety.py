@@ -18,7 +18,7 @@ def patch(root: Path):
                     dataStore.getScraperCodeFile(item.id)))""")
     m = replace(m, "dataStore.arcCommitReview(profile) { repos, all, pending ->", """dataStore.arcCommitReview(profile, selected.mapNotNull { row ->
                 row.reviewedDigest?.let { digest ->
-                    "${row.repo.id}|${row.item.id}|${row.item.version}|$digest|source-review|${System.currentTimeMillis()}"
+                    ArcReviewedSourcePolicy.receipt(row.repo.url, row.item.id, row.item.version, digest, System.currentTimeMillis())
                 }
             }.toSet()) { repos, all, pending ->""")
     # Manifest shape gate; no execution or automatic enrollment.
@@ -43,10 +43,10 @@ def patch(root: Path):
     s = replace(s, "            val (updated, reviewed) = choose(repos, all, pending) ?: return@edit\n            prefs[scrapersKey] = adapter.toJson(updated)",
         """            val (updated, reviewed) = choose(repos, all, pending) ?: return@edit
             // Same transaction/profile as the existing enablement; no separate silent grant.
-            val receiptKey = androidx.datastore.preferences.core.stringSetPreferencesKey("arc_review_receipts_v1")
+            val receiptKey = androidx.datastore.preferences.core.stringSetPreferencesKey("arc_review_receipts_v2")
             if (consentReceipts.isNotEmpty()) {
-                val old = prefs[receiptKey].orEmpty().sortedBy { it.substringAfterLast('|').toLongOrNull() ?: 0L }
-                prefs[receiptKey] = (old + consentReceipts).takeLast(256).toSet()
+                prefs[receiptKey] = com.nuvio.tv.core.plugin.ArcReviewedSourcePolicy.mergeReceipts(
+                    prefs[receiptKey].orEmpty(), consentReceipts)
             }
             prefs[scrapersKey] = adapter.toJson(updated)""")
     store.write_text(s,encoding="utf-8")
@@ -120,7 +120,18 @@ def patch(root: Path):
             else -> com.nuvio.tv.data.repository.ArcIdentity.episodeStatus(req.videoId, owner.contentId, season, episode)
                 ?: "bölüm kimliği biçimi geçerli"
         }
+        val cached = req?.let { r -> owner.contentId?.let { owner.metaRepository.getCachedMeta(r.type, it) } }
+        val matching = if (season != null && episode != null)
+            cached?.videos.orEmpty().filter { it.season == season && it.episode == episode } else emptyList()
+        val cachedEpisode = matching.singleOrNull()
+        val canonical = com.nuvio.tv.data.repository.ArcCanonicalMetadata.check(
+            owner.contentType, req?.type, owner.contentId, req?.videoId, cached?.type?.name,
+            cached?.id, cached?.imdbId, owner.year, cached?.releaseInfo, season, episode,
+            matching.size, cachedEpisode?.id, cachedEpisode?.imdbId)
+        val animation = com.nuvio.tv.data.repository.ArcCanonicalMetadata.animation(
+            owner.contentType, cached?.genres.orEmpty().toTypedArray())
         return "Metadata · içerik $type · istek $requestType · $ordinal · $identity · " +
+            "animasyon=${if (animation) "evet" else "belirsiz/hayır"} · cache=${canonical.name} · " +
             if (eligible()) "mevcut tür/ordinal filtresi uygun" else "mevcut tür/ordinal filtresi uygun değil"
     }""")
     l = replace(l, '        item { PanelActionRow("Dublaj sağlayıcılarını onayla", { close(); lab.askRepos(review = true) }) }',
@@ -148,4 +159,15 @@ def patch(root: Path):
     l = replace(l, """                val result = if (queueIndex == queueSize && queueSize > 1 && !message.orEmpty().contains("429") &&
                     !message.orEmpty().contains("sessizde")) "$queueSize deneme · Türkçe ses başlatılamadı" else feedback""",
         """                val result = queueEnd ?: feedback""")
+    # Synthetic developer test actions stay in Debug; keep real diagnostic screens and all normal audio controls.
+    l = replace(l, "    fun readList(demo: Boolean) {",
+        """    fun readList(demo: Boolean) {
+        if (demo && !com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD) return note("Geliştirici testi yalnız Debug sürümünde")""")
+    l = replace(l, '        item { PanelActionRow("Ses çıkışını sına · 5 sn", {',
+        '        if (com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD) item { PanelActionRow("Ses çıkışını sına · 5 sn", {')
+    l = replace(l, '        item { PanelActionRow("Listemi kontrol et", { close(); lab.readList(true) }) }',
+        '        if (com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD) item { PanelActionRow("Listemi kontrol et", { close(); lab.readList(true) }) }')
+    for title in ("Deneme sesi · 5 saniye", "Test 403", "Test 429"):
+        l = replace(l, f'        item {{ PanelActionRow("{title}", {{',
+            f'        if (com.nuvio.tv.BuildConfig.IS_DEBUG_BUILD) item {{ PanelActionRow("{title}", {{')
     lab.write_text(l,encoding="utf-8")

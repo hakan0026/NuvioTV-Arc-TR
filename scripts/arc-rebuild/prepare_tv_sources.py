@@ -135,6 +135,15 @@ def main():
         patch(player_dir)
         from patch_source_safety import patch as patch_safety
         patch_safety(Path.cwd())
+        # Pure developer beep fixture: keep only in Debug, with Debug-only controls.
+        demo = Path("app/src/main/assets/arc_dub_test.wav")
+        if not demo.is_file():
+            raise ValueError("Expected generated debug audio fixture")
+        debug = Path("app/src/debug/assets/arc_dub_test.wav")
+        debug.parent.mkdir(parents=True, exist_ok=True)
+        if debug.exists():
+            raise ValueError("Unexpected duplicate debug audio fixture")
+        demo.replace(debug)
     print("TV source preparation contract passed (no APK packaging)")
 
 
