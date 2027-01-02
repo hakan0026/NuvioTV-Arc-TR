@@ -574,7 +574,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     "Tunneled playback skipped: media audio goes to USB (route=${currentAudioOutputRoute?.key})"
                 )
             }
-            val tunnelingActive = playerSettings.effectiveTunnelingEnabled && !tunnelingBlockedByUsbAudio
+            val tunnelingActive = playerSettings.effectiveTunnelingEnabled && !tunnelingBlockedByUsbAudio && !arcLocalAudio.local(url)
             if (rememberAudioDelayPerDeviceEnabled) {
                 applyStoredAudioDelayForCurrentRouteIfEnabled()
             }
@@ -657,11 +657,13 @@ internal fun PlayerRuntimeController.initializePlayer(
             )
 
             StartSteps.step("format_probe") {
-                resolveCurrentStreamMimeType(
-                    url = url,
-                    headers = headers
-                )
-                resolveClipPlaylist(url = url, headers = headers, engine = effectiveInternalPlayerEngine)
+                if (contentType == AuthorizedLocalMergedSource.LOCAL_TYPE) {
+                    check(arcLocalAudio.local(url)) { "Unauthorized local playback request" }
+                    currentStreamMimeType = context.contentResolver.getType(android.net.Uri.parse(url))
+                } else {
+                    resolveCurrentStreamMimeType(url = url, headers = headers)
+                    resolveClipPlaylist(url = url, headers = headers, engine = effectiveInternalPlayerEngine)
+                }
             }
 
             val switchMarkBeforeAfr = FrameRateUtils.lastSwitchRequestedAtElapsed
@@ -2078,8 +2080,9 @@ internal fun PlayerRuntimeController.initializePlayer(
                     pendingResumeProgress = null
                     _uiState.update { it.copy(pendingSeekPosition = null) }
                 }
+                val localSavedPosition = arcLocalAudio.savedPosition(url)
                 val initialResumePosition = PlayerStartPosition.choose(startPositionMs, carriedOver) {
-                    resolvePendingInitialResumePosition()
+                    localSavedPosition ?: resolvePendingInitialResumePosition()
                 }
                 playbackAnalyticsDiagnostics.setStartupStartPosition(initialResumePosition)
                 val playerInitLine =
@@ -2094,7 +2097,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 armStartCushion(url)
                 ParallelRangeDataSource.noteResumeStart(initialResumePosition > 0L)
                 StartSteps.begin("media_source")
-                mediaSourceFactory.prepareVodCache(
+                if (!arcLocalAudio.local(url)) mediaSourceFactory.prepareVodCache(
                     url = url,
                     cacheKey = currentStreamCacheKey,
                     knownContentLength = currentVideoSize,
@@ -2102,7 +2105,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     responseHeaders = currentStreamResponseHeaders,
                     mimeTypeOverride = currentStreamMimeType
                 )
-                val initialMediaSource = mediaSourceFactory.createMediaSource(
+                val initialMediaSource = arcLocalAudio.sourceFor(this, url) ?: mediaSourceFactory.createMediaSource(
                     context = context,
                     url = url,
                     headers = headers,
@@ -2117,6 +2120,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     bluray = currentStreamBluray,
                     clearKeys = currentClearKeys
                 )
+                if (startSuperseded(initializationGeneration, "local_source")) return@launch
                 StartSteps.end("media_source")
 
                 if (initialResumePosition > 0L) {
@@ -2206,6 +2210,8 @@ internal fun PlayerRuntimeController.initializePlayer(
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (isReleasingPlayer) return
+                        if (playbackState == Player.STATE_READY && arcLocalAudio.ready(this@apply)) return
+                        if (playbackState == Player.STATE_ENDED) arcLocalAudio.saveProgress()
                         logScrobbleDiagnostic(
                             "exo_playback_state",
                             "playbackState=$playbackState playWhenReady=$playWhenReady isPlaying=$isPlaying " +
@@ -2556,6 +2562,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onTracksChanged(tracks: Tracks) {
+                        if (arcLocalAudio.tracks(this@apply, tracks)) return
                         if (decodeFilmThatWouldBeSilent(tracks)) return
                         updateAvailableTracks(tracks)
                         BoxDecoders.warmFor(
@@ -2660,6 +2667,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        if (arcLocalAudio.error(this@apply, error)) return
                         if (streamFallbackSession != null &&
                             (_exoPlayer !== this@apply || streamFallbackJob?.isActive == true)) return
                         if (isReleasingPlayer && error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) return
@@ -3645,6 +3653,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                         error: java.io.IOException,
                         wasCanceled: Boolean
                     ) {
+                        arcLocalAudio.loadError(this@apply, loadEventInfo.uri, error)
                         playbackAnalyticsDiagnostics.onLoadError(
                             eventTime = eventTime,
                             loadEventInfo = loadEventInfo,
@@ -3693,7 +3702,7 @@ internal fun PlayerRuntimeController.initializePlayer(
                 addAnalyticsListener(com.nuvio.tv.core.report.ArcVideoDecoders.watch(this, "player"))
             }
             askForKnownRate()
-            if (!startupSubtitlePreparation.fetchCompleted) {
+            if (!arcLocalAudio.local(url) && !startupSubtitlePreparation.fetchCompleted) {
                 fetchAddonSubtitles()
             }
         } catch (e: Exception) {

@@ -34,15 +34,14 @@ jobs:
           python3 scripts/arc-rebuild/prepare_tv_sources.py
           test ! -e app/src/main/java/com/nuvio/tv/PhoneTestPad.kt
           test -e app/src/main/java/com/nuvio/tv/ArcLegacyDeviceReport.kt
-      - name: New navigation and local merge policy regression
+      - name: New TV local audio session and alignment regression
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          javac -d "$tmp" app/src/main/java/com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy.java \
-            app/src/main/java/com/nuvio/tv/ui/screens/player/ArcLocalMergePolicy.java \
-            tests/arc-rebuild/ArcTvRebuildRegression.java
-          java -cp "$tmp" ArcTvRebuildRegression
+          javac -d "$tmp" app/src/main/java/com/nuvio/tv/ui/screens/player/ArcTvLocalAudioPolicy.java \
+            tests/arc-rebuild/ArcTvLocalAudioRegression.java
+          java -cp "$tmp" ArcTvLocalAudioRegression
       - name: Android SDK and required native dependencies
         run: |
           set -euo pipefail

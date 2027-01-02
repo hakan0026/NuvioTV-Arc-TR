@@ -50,7 +50,7 @@ internal object AuthorizedLocalMergedSource {
         val drm: Boolean
     )
 
-    private fun readableDocument(context: Context, uri: Uri): Boolean =
+    internal fun readableDocument(context: Context, uri: Uri): Boolean =
         uri.scheme == "content" && uri.authority != null && uri.fragment == null &&
             uri.encodedQuery == null && uri.userInfo == null &&
             DocumentsContract.isDocumentUri(context, uri) &&
@@ -98,13 +98,43 @@ internal object AuthorizedLocalMergedSource {
         }
     }
 
-    private fun progressiveDocument(context: Context, uri: Uri, video: Boolean): Boolean {
+    internal fun progressiveDocument(context: Context, uri: Uri, video: Boolean): Boolean {
         // A document with unknown, playlist or adaptive MIME is not a progressive candidate.
         val mime = context.contentResolver.getType(uri)?.lowercase(java.util.Locale.ROOT) ?: return false
         return if (video) mime in setOf("video/mp4", "video/x-matroska", "video/webm")
         else mime in setOf("audio/mp4", "audio/x-m4a", "audio/aac", "audio/mpeg",
             "audio/wav", "audio/x-wav", "audio/flac", "audio/ogg",
             "audio/ac3", "audio/eac3", "audio/vnd.dts", "audio/vnd.dts.hd", "audio/x-matroska")
+    }
+
+    internal const val LOCAL_TYPE = "arc-local"
+    internal fun localVideoSource(context: Context, uri: Uri): MediaSource {
+        require(readableDocument(context, uri) && progressiveDocument(context, uri, true))
+        return ProgressiveMediaSource.Factory(DataSource.Factory { ContentDataSource(context.applicationContext) })
+            .createMediaSource(MediaItem.fromUri(uri))
+    }
+
+    /** Only persistent, unchanged documents can be automatically restored after exit. */
+    internal fun fingerprint(context: Context, uri: Uri): String? {
+        if (!readableDocument(context, uri) || context.contentResolver.persistedUriPermissions.none {
+                it.uri == uri && it.isReadPermission
+            }) return null
+        return runCatching {
+            val columns = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            context.contentResolver.query(uri, columns, null, null, null)?.use { c ->
+                if (!c.moveToFirst() || c.isNull(0) || c.isNull(1) || c.getLong(0) <= 0 || c.getLong(1) <= 0) null
+                else "${c.getLong(0)}:${c.getLong(1)}"
+            }
+        }.getOrNull()
+    }
+
+    internal suspend fun verifyPrimary(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            if (!readableDocument(context, uri) || !progressiveDocument(context, uri, true)) return@withContext false
+            val facts = probe(context, uri, false)
+            facts.videoTracks == 1 && facts.audioTracks >= 1 && !facts.drm && facts.videoUs > 0L
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { false }
     }
 
     suspend fun prepare(context: Context, primary: Uri, audio: Uri): Outcome = withContext(Dispatchers.IO) {
@@ -131,7 +161,9 @@ internal object AuthorizedLocalMergedSource {
                 DataSource.Factory { ContentDataSource(app) }
             ).createMediaSource(MediaItem.fromUri(uri))
             val merged = MergingMediaSource(
-                false, false, source(primary), FilteringMediaSource(source(audio), C.TRACK_TYPE_AUDIO)
+                false, false,
+                FilteringMediaSource(source(primary), setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_TEXT)),
+                FilteringMediaSource(source(audio), C.TRACK_TYPE_AUDIO)
             )
             // Separate original source for a future controlled rollback, not a shared live instance.
             Outcome.Ready(merged, source(primary), external.audioMime, external.channels, external.audioUs)

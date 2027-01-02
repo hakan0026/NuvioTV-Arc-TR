@@ -2837,6 +2837,7 @@ fun PlayerScreen(
 
             // Audio track dialog
             AudioSelectionOverlay(
+                localAudioController = viewModel.controller,
                 visible = uiState.showAudioOverlay,
                 tracks = uiState.serverAudioTracks.ifEmpty { uiState.audioTracks },
                 selectedIndex = uiState.serverAudioTracks.firstOrNull { it.isSelected }?.index ?: uiState.selectedAudioTrackIndex,

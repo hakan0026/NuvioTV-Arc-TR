@@ -118,6 +118,19 @@ def main():
             if not args.check_only:
                 print("Generating pinned common source step:", name, flush=True)
                 subprocess.run(["bash", "-e", "-o", "pipefail", str(file)], env=env, check=True)
+    if not args.check_only:
+        # The explicit local-document route is isolated from the retained dual-player/provider UI.
+        player_dir = Path("app/src/main/java/com/nuvio/tv/ui/screens/player")
+        panel = player_dir / "AudioSelectionOverlay.kt"
+        panel.write_text(replace_once(panel.read_text(encoding="utf-8"),
+            'if (!editorOpen) PanelActionRow("Dublaj listem", { dubOpen = true })',
+            'if (!editorOpen && !labController.arcLocalAudio.local()) PanelActionRow("Dublaj listem", { dubOpen = true })'),
+            encoding="utf-8")
+        init = player_dir / "PlayerRuntimeControllerInitialization.kt"
+        init.write_text(replace_once(init.read_text(encoding="utf-8"),
+            'if (_exoPlayer === this@apply) arcDubLab.playing(this@apply)',
+            'if (_exoPlayer === this@apply && !arcLocalAudio.local()) arcDubLab.playing(this@apply)'),
+            encoding="utf-8")
     print("TV source preparation contract passed (no APK packaging)")
 
 

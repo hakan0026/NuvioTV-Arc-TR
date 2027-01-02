@@ -1510,6 +1510,13 @@ private fun PlaybackNavHost(
         rootComposable(Screen.Settings.route, homeReturn) { backStackEntry ->
             SettingsScreen(
                 startPage = backStackEntry.savedStateHandle.get<String>(SETTINGS_START_PAGE),
+                onOpenAuthorizedLocalVideo = { uri ->
+                    navController.navigate(Screen.Player.createRoute(
+                        streamUrl = uri.toString(),
+                        title = "Yerel video",
+                        contentType = com.nuvio.tv.ui.screens.player.AuthorizedLocalMergedSource.LOCAL_TYPE
+                    ))
+                },
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
                 onNavigateToPlugins = { navController.navigate(Screen.Plugins.route) },

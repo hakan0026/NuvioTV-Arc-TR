@@ -17,6 +17,7 @@ internal fun PlayerRuntimeController.releasePlayer(
     trimBufferInBackground: Boolean = false,
     leavingApp: Boolean = false
 ) {
+    arcLocalAudio.saveProgress()
     val exitTiming = teardownTiming
     val timing = exitTiming ?: com.nuvio.tv.core.player.PlayerTeardownTiming(
         if (leavingApp) com.nuvio.tv.core.player.PlayerTeardownTiming.SITE_BACKGROUND

@@ -161,6 +161,7 @@ internal object StreamDelayScope {
 
 /** Audio panel change: [delayMs] is the new total delay shown to the user. */
 internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
+    if (arcLocalAudio.manual(delayMs)) return
     audioDelayParts = audioDelayParts.withManualTotal(delayMs)
     applyEffectiveAudioDelay()
     audioDelayParts.persistableDeviceMs?.let { persistAudioDelayForCurrentRoute(it) }
@@ -168,7 +169,7 @@ internal fun PlayerRuntimeController.applyAudioDelay(delayMs: Int) {
 
 /** Pushes the current total delay to the UI state and the active engine. */
 internal fun PlayerRuntimeController.applyEffectiveAudioDelay() {
-    val totalMs = audioDelayParts.totalMs
+    val totalMs = arcLocalAudio.delayOverride() ?: audioDelayParts.totalMs
     if (_uiState.value.audioDelayMs != totalMs) {
         com.nuvio.tv.core.report.PlaybackRecorder.event(com.nuvio.tv.core.report.RecorderEvent.AUDIO_DELAY, "ms=$totalMs")
     }
@@ -1305,6 +1306,7 @@ private fun String.reportSafeHost(): String {
 }
 
 internal fun PlayerRuntimeController.saveWatchProgressIfNeeded() {
+    if (arcLocalAudio.local()) { arcLocalAudio.saveProgress(); return }
     if (!hasRenderedFirstFrame) return
     // A live stream's position is no point to come back to: resuming there seeks past what the
     // stream holds and nothing plays
@@ -1323,6 +1325,7 @@ internal fun PlayerRuntimeController.saveWatchProgressIfNeeded() {
 }
 
 internal fun PlayerRuntimeController.saveWatchProgress(naturalEnd: Boolean = false) {
+    if (arcLocalAudio.local()) { arcLocalAudio.saveProgress(); return }
     if (!hasRenderedFirstFrame) return
     if (_playbackTimeline.value.isLive) return
     val currentPosition = currentPlaybackPositionMs() ?: return

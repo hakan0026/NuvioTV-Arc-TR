@@ -4,7 +4,7 @@ Son güncelleme: 2 Ocak 2027 (Türkiye saati)
 Aktif geliştirme dalı: `arc-rebuild`  
 Yedek dal: `arc-denetim-test`  
 Korunan başlangıç commit'i: `1051213807981dcf3aaceb7e885f9896efe2b7e3`  
-Durum: **TV öncelikli ilk uygulama kaynak değişiklikleri hazır, compile-only Android doğrulaması bekleniyor; tam APK ve telefon geliştirme beklemede.**
+Durum: **İlk FullTvDebug compile-only başarılı; izinli yerel TV MediaSource entegrasyonu kaynak düzeyinde hazır, yeni compile-only ve gerçek cihaz kabulü bekleniyor. Tam APK ve telefon geliştirme beklemede.**
 
 ## 1. Strateji ve değişiklik sınırı
 
@@ -117,3 +117,14 @@ GitHub Actions run 53219095132, job 164805231825 (`compile-tv`), kaynak commit `
 Derleme: https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53219095132
 
 **Güncel durum:** Android compile-only kabulü tamamlandı. Kullanıcı onayı bekleniyor; sonraki göreve otomatik geçilmez. Eski dal korunur.
+
+## 12. Normal TV MediaSource yerel ses entegrasyonu — 2 Ocak 2027
+
+Kullanıcı onayıyla yalnız arc-rebuild. Önceki FullTvDebug başarılı run 53219095132 ve 20/20 testler korunur, tekrarlanmaz.
+- Ayarlar > Ses veya Oynatma > Yerel video aç: ana profil ve düzenleme yetkisi kontrolü, Android SAF ile izinli progressive video; normal PlayerScreen/ExoPlayer rotası, ayrı debug ekranı değil. Ses panelinde açıkça seçilen deneysel harici ses ve orijinale dönme. Eski iki ExoPlayer kodu ve varsayılan normal oynatma korunur; yeni yerel rotada eski kaynak arama devre dışı. Yeni ağ/eklenti veya DRM erişimi yok.
+- AuthorizedLocalMergedSource: izin, MIME, DRM, süre, dil ve decoder önkoşulları korunur. Ana kaynak video/metin filtreli ve harici kaynak yalnız audio; READY'de tek desteklenen ve seçilen audio izinin kontrolü. Geçerli harici ses tek MediaSource üzerinde; mevcut AudioDelayMediaSource, ses ana saatine göre video zaman damgası ayarlama mekanizmasıyla algılanan gecikmeyi değiştirir, hız değiştirmez.
+- ArcTvLocalAudioSession: normal initializePlayer, track/ready/error/load-error ve progress/release bağlantıları; aynı oturumda manuel gecikme, konum koruyarak yeniden seek; global cihaz gecikme tercihini değiştirmez. Otomatik ölçüm MediaExtractor/MediaCodec ile sınırlı PCM enerji örneği; iki pencere tutarlı ve benzersiz eşleşmiyorsa mevcut ses/ayar korunur. 60 sn coroutine hedefi, bloklanan belge sağlayıcısına karşı mutlak süre garantisi değil. Dublajın gerçek dili/işitilebilir çıktı ve uzun süreli drift cihazda doğrulanmadı.
+- İzinli kalıcı grant + boyut/değişim zamanı değişmeyen belge çifti için profil bazlı özel yerel kayıt: konum, harici ses URI ve gecikme; tekrar açılışta önkoşullar yeniden doğrulanır. Metadata yok veya izin kaldırıldıysa otomatik eşleme yapılmaz. Oturum içinde kullanıcı seçimleri yeni isteğe karşı korunur. 3003 dahil hata kaydı: kanıtlı video/harici iz, aksi halde birleşik kaynak; ham URI/token yok. Hata halinde tek geri dönüş, normal ana video konumu ve play intent korunarak yeniden hazırlanır (tamponlama olabilir).
+- Yeni JDK 21 Java compiler modülüyle ArcTvLocalAudioRegression: **30/30 sentetik politika/ölçüm testleri başarılı** (tek iz, stale, manuel/otomatik, güvenilir olmayan ölçüm, fallback, konum sınırları ve hata sınıfı). Yeni Android SDK 36/JDK17 compile-only workflow sonucu bekleniyor. Gerçek Media3 sample/seek, fiziksel ses ve TCL C6K testi YAPILMADI; 3003'ün çözüldüğü, Dolby/DTS/4K cihaz uyumu veya kesintisiz geçiş iddia edilmez.
+- Yeni dosyalar: ArcTvLocalAudioPolicy.java, ArcTvLocalAudioSession.kt, ArcLocalAudioMeasure.kt, ArcTvLocalAudioActions.kt, tests/arc-rebuild/ArcTvLocalAudioRegression.java. Değişenler: AuthorizedLocalMergedSource.kt, PlayerRuntimeController.kt, PlayerRuntimeControllerInitialization.kt, PlayerRuntimeControllerLifecycle.kt, PlayerRuntimeControllerPlaybackEvents.kt, PlayerScreen.kt, AudioSelectionOverlay.kt, SettingsScreen.kt, NuvioNavHost.kt, scripts/arc-rebuild/prepare_tv_sources.py, .github/workflows/arc-rebuild-tv-compile.yml, PROJECT_STATUS.md.
+- APK paketleme, mobil varyant ve sonraki görev başlatılmadı. Cihaz kabulü veya yeni APK için kullanıcı onayı beklenir.

@@ -284,11 +284,36 @@ fun SettingsScreen(
     onNavigateToManageProfiles: () -> Unit = {},
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
+    onOpenAuthorizedLocalVideo: ((android.net.Uri) -> Unit)? = null,
     profileViewModel: ProfileSettingsViewModel = hiltViewModel(),
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel()
 ) {
     val isPrimaryProfileActive by profileViewModel.isPrimaryProfileActive.collectAsStateWithLifecycle()
     val isAddonManagementReadOnly by profileViewModel.isAddonManagementReadOnly.collectAsStateWithLifecycle()
+    val localContext = androidx.compose.ui.platform.LocalContext.current
+    val localScope = rememberCoroutineScope()
+    val localPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && isPrimaryProfileActive && !isAddonManagementReadOnly && onOpenAuthorizedLocalVideo != null) {
+            localScope.launch {
+                val ctx = localContext.applicationContext
+                val allowed = com.nuvio.tv.ui.screens.player.AuthorizedLocalMergedSource.verifyPrimary(ctx, uri)
+                if (allowed && isPrimaryProfileActive && !isAddonManagementReadOnly) {
+                    runCatching { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    onOpenAuthorizedLocalVideo(uri)
+                } else {
+                    android.widget.Toast.makeText(ctx, "İzinli ve uyumlu yerel video gerekli", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    val openLocalVideo: (() -> Unit)? = if (isPrimaryProfileActive && !isAddonManagementReadOnly && onOpenAuthorizedLocalVideo != null) ({
+        try { localPicker.launch(arrayOf("video/mp4", "video/x-matroska", "video/webm")) }
+        catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(localContext, "Dosya seçici bulunamadı", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }) else null
     val experienceModeState by experienceModeViewModel.modeState.collectAsStateWithLifecycle(
         initialValue = experienceModeViewModel.modeState.value
     )
@@ -1063,6 +1088,7 @@ fun SettingsScreen(
                                 onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
                                 onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                                 onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+                                onOpenLocalVideo = openLocalVideo,
                                 returnToSearch = returnToSearch,
                                 searchPane = searchPane,
                                 onOpenPage = openPage,
@@ -1240,6 +1266,7 @@ fun SettingsScreen(
                                         onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
                                         onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                                         onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+                                        onOpenLocalVideo = openLocalVideo,
                                         returnToSearch = returnToSearch,
                                         searchPane = searchPane,
                                         onOpenPage = openPage,
@@ -1315,6 +1342,7 @@ private fun SettingsDetailPane(
     onNavigateToAuthQrSignIn: () -> Unit,
     onNavigateToSupportersContributors: () -> Unit,
     onNavigateToLicensesAttributions: () -> Unit,
+    onOpenLocalVideo: (() -> Unit)?,
     returnToSearch: Boolean,
     searchPane: @Composable (FocusRequester?) -> Unit,
     onOpenPage: (OpenedPage) -> Unit = {},
@@ -1336,7 +1364,10 @@ private fun SettingsDetailPane(
     when (selectedCategory) {
         SettingsCategory.SOUND -> PlaybackSettingsContent(
             initialFocusRequester = paneFocus, only = SOUND_PAGE,
-            title = stringResource(R.string.settings_menu_sound), subtitle = stringResource(R.string.settings_menu_sound_sub)
+            title = stringResource(R.string.settings_menu_sound), subtitle = stringResource(R.string.settings_menu_sound_sub),
+            after = if (onOpenLocalVideo == null) null else ({
+                SettingsLinkRows(listOf(SettingsLink("Yerel video aç", "İzinli dosyalar · deneysel ses seçimi oynatıcıda", Icons.Default.FolderOpen) { onOpenLocalVideo() }), null, null)
+            })
         )
         SettingsCategory.SUBTITLES -> PlaybackSettingsContent(
             initialFocusRequester = paneFocus, only = SUBTITLES_PAGE,
@@ -1441,7 +1472,10 @@ private fun SettingsDetailPane(
                 initialFocusRequester = paneFocus.takeIf { back == null },
                 only = PLAYBACK_PAGE,
                 subtitle = stringResource(R.string.settings_menu_playback_sub),
-                after = { SettingsLinkRows(listOf(animeSkip, party), paneFocus.takeIf { back != null }, back) },
+                after = {
+                    val local = onOpenLocalVideo?.let { open -> SettingsLink("Yerel video aç", "İzinli dosyalar · deneysel ses seçimi oynatıcıda", Icons.Default.FolderOpen) { open() } }
+                    SettingsLinkRows(listOfNotNull(animeSkip, party, local), paneFocus.takeIf { back != null }, back)
+                },
                 startAtEnd = back != null,
                 returnFocusRequester = paneFocus.takeIf { back != null }
             )

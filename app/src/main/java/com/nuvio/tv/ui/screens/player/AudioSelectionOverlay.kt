@@ -87,6 +87,7 @@ import kotlinx.coroutines.isActive
 
 @Composable
 internal fun AudioSelectionOverlay(
+    localAudioController: PlayerRuntimeController? = null,
     visible: Boolean,
     tracks: List<TrackInfo>,
     selectedIndex: Int,
@@ -212,6 +213,7 @@ internal fun AudioSelectionOverlay(
         ) {
             PickerPanelContent {
             PanelEyebrow(text = stringResource(R.string.audio_dialog_title))
+            localAudioController?.takeIf { it.arcLocalAudio.local() }?.let { ArcTvLocalAudioActions(it) }
 
             PanelActionRow(
                 label = if (editorOpen) {
