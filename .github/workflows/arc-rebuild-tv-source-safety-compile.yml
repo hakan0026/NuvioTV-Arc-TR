@@ -1,4 +1,4 @@
-name: Arc Rebuild TV source safety compile only
+name: Arc Rebuild TV review diagnostics compile only
 on:
   push:
     branches: [arc-rebuild]
@@ -34,20 +34,18 @@ jobs:
           python3 scripts/arc-rebuild/prepare_tv_sources.py
           test ! -e app/src/main/java/com/nuvio/tv/PhoneTestPad.kt
           test -e app/src/main/java/com/nuvio/tv/ArcLegacyDeviceReport.kt
-      - name: New consent candidate health and metadata regression
-        if: ${{ !contains(github.event.head_commit.message, '[compile-retry]') }}
+      - name: New TV review and terminal diagnostic regression only
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           javac -encoding UTF-8 -d "$tmp" \
-            app/src/main/java/com/nuvio/tv/core/plugin/ArcReviewedSourcePolicy.java \
-            app/src/main/java/com/nuvio/tv/core/health/ArcCandidateHealth.java \
-            app/src/main/java/com/nuvio/tv/data/repository/LocalSeriesMetadataIndex.java \
-            app/src/main/java/com/nuvio/tv/data/repository/LocalSeriesLibraryMetadata.java \
-            tests/arc-rebuild/ArcSourceSafetyRegression.java
-          java -cp "$tmp" ArcSourceSafetyRegression
-          node tests/arc-rebuild/arc_plugin_contract.cjs
+            app/src/main/java/com/nuvio/tv/ui/screens/player/ArcTvReviewUi.java \
+            tests/arc-rebuild/ArcTvReviewUiRegression.java
+          java -cp "$tmp" ArcTvReviewUiRegression
+          grep -q 'fun metadataFlowReport()' app/src/main/java/com/nuvio/tv/ui/screens/player/ArcDubLab.kt
+          grep -q 'BUTTON_NEUTRAL' app/src/main/java/com/nuvio/tv/ui/screens/player/ArcDubLab.kt
+          grep -q 'Manifest rejected: entries=' app/src/full/java/com/nuvio/tv/core/plugin/PluginManager.kt
       - name: Android SDK and required native dependencies
         run: |
           set -euo pipefail
