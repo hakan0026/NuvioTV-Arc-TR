@@ -2,3 +2,5 @@
 2027-01-02 — Approved source safety update after successful compile-only 53315232117; expected versionCode 1570; keep catalog and signer unchanged.
 2027-01-02 — Approved ARM64 and ARMv7 optimized TV Release only after successful compile-only 53330844473; expected versionCode 1571 (or next unused); same signer/package.
 build_type=release
+2027-01-02 — Repackage approved two ARM releases after run 53333980215 passed all checks except 115 MB gate; user approved 120 MB acceptance ceiling, 115 MB goal retained; expected next unused versionCode 1572, same signer/package.
+build_type=release
