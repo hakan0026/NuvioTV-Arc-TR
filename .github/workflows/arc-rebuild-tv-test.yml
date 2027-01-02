@@ -33,6 +33,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Select explicitly requested APK build type
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          request="$(tail -n 1 scripts/arc-rebuild/syncpilot-build-request.txt | tr -d '\r')"
+          case "$request" in
+            build_type=release) printf 'ARC_TV_BUILD_TYPE=release\n' >> "$GITHUB_ENV" ;;
+            build_type=debug) printf 'ARC_TV_BUILD_TYPE=debug\n' >> "$GITHUB_ENV" ;;
+            *) echo '::error::Explicit build_type=release or build_type=debug required on final request line'; exit 1 ;;
+          esac
       - name: Require pinned permanent signer and Secrets
         env:
           ARC_TV_KEYSTORE_BASE64: ${{ secrets.ARC_TV_KEYSTORE_BASE64 }}
