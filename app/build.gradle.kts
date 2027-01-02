@@ -14,6 +14,8 @@ import java.io.File
 import java.util.Properties
 import java.net.URI
 import java.security.MessageDigest
+import java.security.KeyStore
+import java.security.PrivateKey
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -158,6 +160,46 @@ val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
 val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
     ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
 
+/* Opt-in TV-only pilot. No persistent secret is stored in the checkout. */
+val arcTvSyncPilot = providers.gradleProperty("arcTvSyncPilot").orNull == "true"
+val arcRequestedSuffix = providers.gradleProperty("nuvioAppIdSuffix").orNull.orEmpty()
+require(!arcRequestedSuffix.equals(".syncpilot", ignoreCase = true)) {
+    "Use -ParcTvSyncPilot=true for the isolated Arc-TV Test package."
+}
+val arcPilotVersion = if (arcTvSyncPilot) {
+    require(arcRequestedSuffix.isBlank()) { "Arc-TV Test does not accept another applicationId suffix." }
+    val code = providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull()
+    require(code != null && code in 1569..2100000000) { "Arc-TV Test requires an increasing versionCode." }
+    code
+} else null
+fun pilotEnv(name: String): String = env(name)?.takeIf { it.isNotBlank() }
+    ?: throw GradleException("Missing Arc-TV Test signing configuration: " + name)
+val arcPilotStore = if (arcTvSyncPilot) file(pilotEnv("ARC_TV_SIGNING_FILE")) else null
+val arcPilotAlias = if (arcTvSyncPilot) pilotEnv("ARC_TV_KEY_ALIAS") else null
+val arcPilotStorePassword = if (arcTvSyncPilot) pilotEnv("ARC_TV_STORE_PASSWORD") else null
+val arcPilotKeyPassword = if (arcTvSyncPilot) pilotEnv("ARC_TV_KEY_PASSWORD") else null
+if (arcTvSyncPilot) {
+    val pinFile = rootProject.file("scripts/arc-rebuild/syncpilot-signer.sha256")
+    require(pinFile.isFile) { "Arc-TV Test signer fingerprint is not enrolled." }
+    val expected = pinFile.readText().trim().lowercase()
+    require(expected.matches(Regex("[0-9a-f]{64}"))) { "Invalid Arc-TV Test public signer fingerprint." }
+    try {
+        val store = KeyStore.getInstance("PKCS12")
+        requireNotNull(arcPilotStore).inputStream().use {
+            store.load(it, requireNotNull(arcPilotStorePassword).toCharArray())
+        }
+        val alias = requireNotNull(arcPilotAlias)
+        require(store.isKeyEntry(alias))
+        require(store.getKey(alias, requireNotNull(arcPilotKeyPassword).toCharArray()) is PrivateKey)
+        val cert = requireNotNull(store.getCertificate(alias))
+        val actual = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+            .joinToString("") { "%02x".format(it) }
+        require(actual == expected)
+    } catch (_: Exception) {
+        throw GradleException("Arc-TV Test signing key is invalid or does not match the pinned certificate.")
+    }
+}
+
 android {
     namespace = "com.nuvio.tv"
     compileSdk = 36
@@ -168,7 +210,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull() ?: 1568
+        versionCode = arcPilotVersion ?: providers.gradleProperty("arcVersionCode").orNull?.toIntOrNull() ?: 1568
         versionName = providers.gradleProperty("arcVersionName").orNull ?: "1.1.0-nt.9.2"
         // Optional -PnuvioAppIdSuffix=.name installs a local test build next to the main app.
         providers.gradleProperty("nuvioAppIdSuffix").orNull?.takeIf { it.isNotBlank() }?.let {
@@ -243,7 +285,8 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            // The pilot accepts only its own explicitly verified CI APK updates.
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", (!arcTvSyncPilot).toString())
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -251,7 +294,7 @@ android {
         }
         create("tv") {
             dimension = "device"
-            applicationId = "com.nuvio.tv.test.arc.tv"
+            applicationId = if (arcTvSyncPilot) "com.nuvio.tv.test.arc.tv.syncpilot" else "com.nuvio.tv.test.arc.tv"
             buildConfigField("boolean", "ARC_TV", "true")
         }
         create("mobile") {
@@ -268,6 +311,13 @@ android {
     }
 
     signingConfigs {
+        if (arcTvSyncPilot) create("arcTvTest") {
+            storeType = "PKCS12"
+            storeFile = requireNotNull(arcPilotStore)
+            keyAlias = requireNotNull(arcPilotAlias)
+            storePassword = requireNotNull(arcPilotStorePassword)
+            keyPassword = requireNotNull(arcPilotKeyPassword)
+        }
         create("release") {
             keyAlias = releaseKeyAliasValue
             keyPassword = releaseKeyPasswordValue
@@ -278,7 +328,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (arcTvSyncPilot) "arcTvTest" else "debug")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
 
@@ -385,6 +435,8 @@ android {
     }
 
     sourceSets {
+        // Highest-priority variant overlay: the original TV resource stays untouched.
+        if (arcTvSyncPilot) maybeCreate("fullTvDebug").res.srcDir("src/syncpilot/res")
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
             if (arcBuiltInUsenet) {
@@ -430,6 +482,9 @@ android {
 }
 
 androidComponents {
+    if (arcTvSyncPilot) beforeVariants { variant ->
+        if (variant.name != "fullTvDebug") variant.enable = false
+    }
     // TV-first: mobile is declared but cannot be built until separately approved.
     beforeVariants(selector().withFlavor("device" to "mobile")) { variant ->
         variant.enable = false

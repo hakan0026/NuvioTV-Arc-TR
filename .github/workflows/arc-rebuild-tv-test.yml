@@ -1,0 +1,251 @@
+name: Arc-TV Test signed APK
+on:
+  push:
+    branches: [arc-rebuild]
+    paths:
+      - 'scripts/arc-rebuild/syncpilot-build-request.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arc-rebuild-syncpilot-apk
+  cancel-in-progress: false
+jobs:
+  package-tv:
+    if: github.ref == 'refs/heads/arc-rebuild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Require pinned permanent signer and Secrets
+        env:
+          ARC_TV_KEYSTORE_BASE64: ${{ secrets.ARC_TV_KEYSTORE_BASE64 }}
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          for name in ARC_TV_KEYSTORE_BASE64 ARC_TV_KEY_ALIAS ARC_TV_STORE_PASSWORD ARC_TV_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required signing secret missing: $name"
+              exit 1
+            fi
+          done
+          pin=scripts/arc-rebuild/syncpilot-signer.sha256
+          test -f "$pin" || { echo "::error::Public certificate fingerprint not enrolled"; exit 1; }
+          expected="$(tr -d '\r\n' < "$pin" | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid public certificate fingerprint"; exit 1; }
+          keyfile="$RUNNER_TEMP/arc-tv-test-signing.p12"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$ARC_TV_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          chmod 600 "$keyfile"
+          actual="$(keytool -exportcert -storetype PKCS12 -keystore "$keyfile" -alias "$ARC_TV_KEY_ALIAS" -storepass:env ARC_TV_STORE_PASSWORD 2>/dev/null | sha256sum | cut -d' ' -f1)"
+          [[ "$actual" == "$expected" ]] || { echo "::error::Signing certificate mismatch"; exit 1; }
+          version=$((1568 + GITHUB_RUN_NUMBER))
+          [[ "$version" -ge 1569 && "$version" -le 2100000000 ]]
+          printf 'ARC_TV_SIGNING_FILE=%s\nARC_TV_TEST_VERSION_CODE=%s\n' "$keyfile" "$version" >> "$GITHUB_ENV"
+          trap - EXIT
+          printf 'Permanent certificate matched; allocated versionCode %s.\n' "$version"
+      - name: Prepare pinned TV sources (no catalog refresh)
+        run: |
+          set -euo pipefail
+          python3 scripts/arc-rebuild/prepare_tv_sources.py
+          test ! -e app/src/main/java/com/nuvio/tv/PhoneTestPad.kt
+          test -e app/src/main/java/com/nuvio/tv/ArcLegacyDeviceReport.kt
+          # Existing public client configuration, not account credentials.
+          grep -q '^NUVIO_SUPABASE_URL=.' local.dev.properties
+          grep -q '^NUVIO_SUPABASE_ANON_KEY=.' local.dev.properties
+      - name: Android SDK and required native dependencies
+        run: |
+          set -euo pipefail
+          java -version
+          test -n "$ANDROID_HOME"
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]]; then
+            sdkmanager "platforms;android-36"
+          fi
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+      - name: Compile TV packaging prerequisites
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Required compilation only; do not repeat the successful 20/20, 30/30 or 24/24 regressions.
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:compileFullTvDebugKotlin :app:compileFullTvDebugJavaWithJavac
+      - name: Build TV DEX in a fresh JVM
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:mergeDexFullTvDebug
+      - name: Package only fullTvDebug in a fresh JVM
+        env:
+          ARC_TV_KEY_ALIAS: ${{ secrets.ARC_TV_KEY_ALIAS }}
+          ARC_TV_STORE_PASSWORD: ${{ secrets.ARC_TV_STORE_PASSWORD }}
+          ARC_TV_KEY_PASSWORD: ${{ secrets.ARC_TV_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-parallel --no-configuration-cache --max-workers=1 \
+            "-Dorg.gradle.jvmargs=-Xmx6144m -XX:MaxMetaspaceSize=1024m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+            -ParcTvSyncPilot=true -ParcVersionCode="$ARC_TV_TEST_VERSION_CODE" \
+            :app:assembleFullTvDebug
+      - name: Remove transient signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/arc-tv-test-signing.p12"
+      - name: Select universal TV APK and verify manifest and signature
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          root = pathlib.Path("app/build/outputs/apk")
+          metas = list(root.rglob("output-metadata.json"))
+          assert len(metas) == 1, "Expected only a single APK variant"
+          m = metas[0]
+          info = json.loads(m.read_text())
+          assert info["variantName"] == "fullTvDebug", info["variantName"]
+          assert info["applicationId"] == "com.nuvio.tv.test.arc.tv.syncpilot", info["applicationId"]
+          elements = info["elements"]
+          universal = [e for e in elements if not e["filters"] and e["type"] in ("UNIVERSAL", "SINGLE")]
+          assert len(universal) == 1, "Expected exactly one universal APK"
+          apk = m.parent / universal[0]["outputFile"]
+          assert apk.is_file() and apk.stat().st_size > 0
+          shutil.copyfile(apk, "Arc-TV-Test.apk")
+          print("Variant:", info["variantName"], "universal APK:", apk.name)
+          PY
+          apk=Arc-TV-Test.apk
+          unzip -tq "$apk"
+          bt=$(dirname "$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)")
+          test -x "$bt/aapt"
+          test -x "$bt/apksigner"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "package: name='com.nuvio.tv.test.arc.tv.syncpilot'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "application-label:'Arc-TV Test'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "leanback-launchable-activity:" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "uses-feature: name='android.software.leanback'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          grep -F "uses-feature-not-required: name='android.hardware.touchscreen'" "$RUNNER_TEMP/arc-tv-badging.txt"
+          for abi in arm64-v8a armeabi-v7a; do
+            grep -F "native-code:" "$RUNNER_TEMP/arc-tv-badging.txt" | grep -F "'$abi'"
+          done
+          "$bt/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/arc-tv-manifest.txt"
+          grep -E 'android:allowBackup.*(0x0$|="false")' "$RUNNER_TEMP/arc-tv-manifest.txt"
+          grep -F 'android.intent.category.LEANBACK_LAUNCHER' "$RUNNER_TEMP/arc-tv-manifest.txt" > /dev/null
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/arc-tv-certs.txt"
+          python3 - <<'PY'
+          import os, pathlib, re
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          certs = (root / "arc-tv-certs.txt").read_text()
+          expected = pathlib.Path("scripts/arc-rebuild/syncpilot-signer.sha256").read_text().strip().lower()
+          assert re.fullmatch(r"[0-9a-f]{64}", expected)
+          actual = set(re.findall(r"certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", certs))
+          assert len(actual) == 1, "Expected one verified signer certificate"
+          current = next(iter(actual)).lower()
+          assert current == expected, "Permanent certificate mismatch; refusing to publish"
+          badging = (root / "arc-tv-badging.txt").read_text()
+          version = re.search(r"versionCode='(\d+)'", badging)
+          expected_version = int(os.environ["ARC_TV_TEST_VERSION_CODE"])
+          assert version and int(version.group(1)) == expected_version and expected_version >= 1569
+          print("Permanent certificate SHA-256:", current)
+          print("Arc-TV Test versionCode:", expected_version)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"- Permanent certificate verified: {current}\n- Arc-TV Test versionCode: {expected_version}\n")
+          PY
+          printf 'Package: com.nuvio.tv.test.arc.tv.syncpilot; Leanback required; touchscreen optional; backup disabled; APK signature verified.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify ARM ELF libraries and real DEX class definitions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, pathlib, re, struct, zipfile
+          apk = pathlib.Path("Arc-TV-Test.apk")
+          player = "com/nuvio/tv/ui/screens/player/"
+          required = {
+              player + name for name in (
+                  "ArcTvLocalAudioSession", "ArcTvLocalAudioPolicy",
+                  "ArcTvLocalAudioPolicy$Session", "AuthorizedLocalMergedSource",
+                  "ArcLocalAudioMeasure", "ArcTvLocalAudioActionsKt",
+                  "PlayerRuntimeController", "ArcDubLab", "ArcDubClock", "ArcDubMix",
+                  "ArcSyncBudget", "ArcSyncBudget$Phase", "ArcSyncBudget$End", "ArcSyncDiagnostics",
+              )
+          } | {
+              "com/nuvio/tv/ui/navigation/ArcTvNavigationPolicy",
+              "com/nuvio/tv/ArcExoReport", "com/nuvio/tv/core/auth/AuthManager",
+              "com/nuvio/tv/ui/lists/ArcShelfSync",
+              "androidx/media3/exoplayer/ExoPlayer",
+              "androidx/media3/exoplayer/source/MergingMediaSource",
+          }
+          required = {("L" + name + ";").encode() for name in required}
+
+          def descriptors(dex):
+              assert dex[:4] == b"dex\n" and len(dex) >= 112, "Invalid DEX header"
+              def u32(offset):
+                  return struct.unpack_from("<I", dex, offset)[0]
+              ss, so, ts, to = struct.unpack_from("<4I", dex, 0x38)
+              cs, co = struct.unpack_from("<2I", dex, 0x60)
+              assert so + 4*ss <= len(dex) and to + 4*ts <= len(dex) and co + 32*cs <= len(dex)
+              for i in range(cs):
+                  type_id = u32(co + 32*i)
+                  assert type_id < ts
+                  string_id = u32(to + 4*type_id)
+                  assert string_id < ss
+                  p = u32(so + 4*string_id)
+                  # Skip the ULEB128 UTF-16 length; descriptors themselves are ASCII.
+                  while dex[p] & 0x80: p += 1
+                  p += 1
+                  yield dex[p:dex.index(b"\0", p)]
+
+          found = set()
+          with zipfile.ZipFile(apk) as z:
+              files = z.namelist()
+              assert len(files) == len(set(files)), "Duplicate ZIP entries"
+              for abi, elf_class, machine in [("arm64-v8a", 2, 183), ("armeabi-v7a", 1, 40)]:
+                  libraries = [f for f in files if f.startswith("lib/" + abi + "/") and f.endswith(".so")]
+                  assert len(libraries) >= 26, "Missing ARM libraries relative to prior verified APK: " + abi
+                  print("ARM libraries:", ", ".join(sorted(libraries)))
+                  for f in libraries:
+                      with z.open(f) as so:
+                          h = so.read(20)
+                      assert len(h) == 20 and h[:4] == b"\x7fELF" and h[4] == elf_class and h[5] == 1 and struct.unpack_from("<H", h, 18)[0] == machine, "Wrong ELF architecture: " + f
+                  print(f"ABI {abi}: {len(libraries)} ELF libraries checked")
+              dexes = [f for f in files if re.fullmatch(r"classes(?:[0-9]+)?\.dex", f)]
+              assert dexes, "No DEX files"
+              for f in dexes:
+                  found.update(descriptors(z.read(f)))
+          missing = required - found
+          assert not missing, "Missing DEX classes: " + ", ".join(x.decode() for x in sorted(missing))
+          assert not any(x.startswith(b"Lcom/nuvio/tv/PhoneTestPad") for x in found), "Phone test UI found in TV APK"
+          print(f"DEX: {len(required)}/{len(required)} class definitions verified in {len(dexes)} files; phone test pad absent")
+          print(f"APK size: {apk.stat().st_size} bytes")
+          with apk.open("rb") as f:
+              digest = hashlib.file_digest(f, "sha256").hexdigest()
+          print("APK SHA-256:", digest)
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"- ARM64 and ARMv7 ELF libraries verified\n- DEX class checks: {len(required)}/{len(required)}; phone test pad absent\n- APK size: {apk.stat().st_size} bytes\n- SHA-256: {digest}\n- Device playback/account/remote behavior NOT tested in CI.\n")
+          PY
+      - name: Upload Arc-TV-Test.apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: Arc-TV-Test.apk
+          path: Arc-TV-Test.apk
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

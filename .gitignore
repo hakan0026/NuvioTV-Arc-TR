@@ -64,3 +64,8 @@ AGENTS.md
 docs/
 status-page/
 sentry.properties
+
+# Local Arc-TV Test signing files (never commit)
+arc-tv-test-signing.p12
+arc-tv-test-signing.p12.base64
+arc-tv-test-signing.p12.b64
