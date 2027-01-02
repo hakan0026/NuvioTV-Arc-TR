@@ -161,3 +161,7 @@ Kullanıcı kök neden planını onayladı. Yalnız `arc-rebuild`; önceki 20/20
 2. Test medya/fixture dosyalarını üretim paketinden ayır; eski kullanıcı işlevlerini ve izinli sentetik testleri uygun kapsamda koru.
 3. R8 ve kaynak küçültmeyi optimize edilmiş release üzerinde ölç; MPV, FFmpeg, 4K/HDR/Dolby/DTS, hesap/listeler ve güvenlik korunmadan dosya silme yok.
 4. 75–100 MB hedefini gerçek paketleme ve içerik analiziyle değerlendir; yalnız arm64 debug tahmini ~145 MB, 75–100 MB garanti değildir. Yeni APK ve optimizasyon için ayrıca kullanıcı onayı gereklidir.
+
+### Android CI — ilk kontrol ve derleyici düzeltmesi
+
+Kaynak commit `9541d474bc1213aa28467ade5d729f52a3bce77b`, run [53293069200](https://github.com/hakan0026/NuvioTV-Arc-TR/actions/runs/53293069200) / job 165041687056: checkout/JDK/sabit kaynak hazırlığı, yeni 24/24 regresyon ve SDK/native başarılı; Kotlin adımı failure. Üretilen ArcDubLab'de eksik `mutableStateOf` importu ve buna bağlı tip çözümleme hataları. Tam nitelikli Compose başvuruları kullanıldı; geçerli ses sırasında bekleyen yeni seçim manuel ayarla iptal edilirse pending işareti de temizlenir, aktif birleşik motor etiketi Compose state ile güncellenir. Aynı 24/24 politikası değişmedi, retry yalnız compile-only; yeni APK yok. İkinci CI sonucu bekleniyor.

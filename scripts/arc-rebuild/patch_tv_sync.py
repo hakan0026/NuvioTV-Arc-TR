@@ -18,8 +18,8 @@ def patch(player_dir):
         s = s[:a] + new + s[b:]
 
     once("    private var nextMeasure = 0L", """    private var syncBudget: ArcSyncBudget? = null
-    private var syncTiming by mutableStateOf("")
-    private var safeError by mutableStateOf("")
+    private var syncTiming by androidx.compose.runtime.mutableStateOf("")
+    private var safeError by androidx.compose.runtime.mutableStateOf("")
     private var previousManualOffset: Long? = null
     private var lastTimingUpdate = 0L
     fun externalActive() = sound != null && main === owner._exoPlayer

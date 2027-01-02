@@ -36,7 +36,7 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     private var primary: Uri? = null
     private var external: Uri? = null
     private var readyCandidate: AuthorizedLocalMergedSource.Outcome.Ready? = null
-    private var attachedPlayer: ExoPlayer? = null
+    private var attachedPlayer: ExoPlayer? by mutableStateOf(null)
     private var durationUs = 0L
     private var primaryStamp: String? = null
     private var externalStamp: String? = null
@@ -50,7 +50,7 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     private fun now() = SystemClock.elapsedRealtime()
     fun engineLabel(player: ExoPlayer?): String? {
         if (!modeSelected || player == null || attachedPlayer !== player || !matches(player)) return null
-        return if (policy.active()) "ExoPlayer · deneysel MediaSource (birleşik)"
+        return if (confirmedToken == policy.generation() && policy.active()) "ExoPlayer · deneysel MediaSource (birleşik)"
             else "ExoPlayer · deneysel MediaSource (harici iz hazırlanıyor)"
     }
     fun diagnosticReport(): String = listOf(
@@ -103,7 +103,7 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     private var pendingRestore = true
     private var loadEvidence: Pair<Throwable, String>? = null
     private var attemptedSelection = false
-    private var confirmedToken = -1L
+    private var confirmedToken by mutableStateOf(-1L)
 
     var status by mutableStateOf("Deneysel motor kapalı")
         private set
@@ -270,7 +270,7 @@ internal class ArcTvLocalAudioSession(private val owner: PlayerRuntimeController
     fun manual(ms: Int): Boolean {
         if (!local() || !policy.requested()) return false
         if (policy.manual(policy.generation(), ms)) {
-            if (busy) { ++operation; action?.cancel(); busy = false }
+            if (busy) { ++operation; action?.cancel(); busy = false; candidatePending = false }
             auto?.cancel()
             if (policy.active()) finishBudget(ArcSyncBudget.End.MANUAL)
             owner.applyEffectiveAudioDelay()
